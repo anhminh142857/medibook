@@ -177,6 +177,28 @@ public class SecurityConfig {
                                 "/api/payments/sepay/transactions/*"
                         ).hasRole("PATIENT")
 
+                        // IPN VNPay tu xac minh chu ky trong controller/service.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/payments/vnpay/ipn"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/ipn"
+                        ).permitAll()
+
+                        // Benh nhan tao thanh toan VNPay.
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/payments/vnpay/appointments/*"
+                        ).hasRole("PATIENT")
+
+                        // Chan cac duong dan VNPay chua khai bao.
+                        .requestMatchers(
+                                "/api/payments/vnpay/**"
+                        ).denyAll()
+
                         // Chan cac duong dan SePay chua khai bao.
                         .requestMatchers(
                                 "/api/payments/sepay/**"

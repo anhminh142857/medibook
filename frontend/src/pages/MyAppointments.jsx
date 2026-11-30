@@ -243,6 +243,17 @@ export default function MyAppointments() {
         : "Đã thanh toán SePay";
     }
 
+    if (
+      payments.some(
+        (payment) =>
+          payment.status === "SUCCESS" && payment.provider === "VNPAY"
+      )
+    ) {
+      return appointment.status === "PENDING"
+        ? "Đã thanh toán VNPay · Chờ bác sĩ xác nhận"
+        : "Đã thanh toán VNPay";
+    }
+
     if (payments.some((payment) => payment.status === "SUCCESS")) {
       return "Đã thanh toán qua cổng khác · Liên hệ phòng khám";
     }
@@ -261,9 +272,14 @@ export default function MyAppointments() {
     });
 
     if (activePendingPayment) {
-      return activePendingPayment.provider === "SEPAY"
-        ? "Chờ thanh toán SePay"
-        : `Giao dịch ${activePendingPayment.provider} đang chờ`;
+      const providerLabel =
+        activePendingPayment.provider === "SEPAY"
+          ? "SePay"
+          : activePendingPayment.provider === "VNPAY"
+            ? "VNPay"
+            : activePendingPayment.provider;
+
+      return `Chờ thanh toán ${providerLabel}`;
     }
 
     if (

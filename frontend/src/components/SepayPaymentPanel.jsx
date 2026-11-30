@@ -3,8 +3,11 @@ import {
   createSepayPayment,
   getSepayPaymentsForAppointment,
 } from "../api/sepayPaymentApi";
+import { createVnpayPayment } from "../api/vnpayPaymentApi";
 
 const POLL_DELAY_MS = 8000;
+const VNPAY_PAYMENT_ID_KEY = "medibook.vnpay.return.paymentId";
+const VNPAY_APPOINTMENT_ID_KEY = "medibook.vnpay.return.appointmentId";
 
 const APPOINTMENT_STATUS_LABELS = {
   PENDING: "Chờ bác sĩ xác nhận",
@@ -20,6 +23,12 @@ function isExpired(payment, now) {
 
 function formatAmount(amount) {
   return new Intl.NumberFormat("vi-VN").format(amount || 0);
+}
+
+function getProviderLabel(provider) {
+  if (provider === "SEPAY") return "SePay";
+  if (provider === "VNPAY") return "VNPay";
+  return provider || "cổng thanh toán";
 }
 
 function getRemainingTime(payment, now) {
@@ -42,6 +51,38 @@ function isActivePending(payment, now) {
     !payment.requiresReview &&
     !isExpired(payment, now)
   );
+}
+
+function getSepayQrUrl(payment, now) {
+  const expiry = Date.parse(payment.expiresAt);
+  const amount = Number(payment.amount);
+  const account = payment.receiverAccount?.trim();
+  const bank = payment.receiverGateway?.trim();
+  const description = payment.transferContent?.trim();
+
+  if (
+    payment.provider !== "SEPAY" ||
+    payment.status !== "PENDING" ||
+    payment.requiresReview ||
+    !Number.isFinite(expiry) ||
+    expiry <= now ||
+    !account ||
+    !bank ||
+    !description ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return null;
+  }
+
+  const params = new URLSearchParams({
+    acc: account,
+    bank,
+    amount: String(payment.amount),
+    des: description,
+  });
+
+  return `https://qr.sepay.vn/img?${params.toString()}`;
 }
 
 function PaymentStatus({ payment, now }) {
@@ -76,6 +117,9 @@ function PaymentStatus({ payment, now }) {
 }
 
 function PaymentInstructions({ payment, now, onCopy }) {
+  const [qrFailed, setQrFailed] = useState(false);
+  const qrUrl = getSepayQrUrl(payment, now);
+
   return (
     <div className="border rounded p-3 mt-3">
       <h4 className="h6">Hướng dẫn chuyển khoản · SePay Sandbox</h4>
@@ -128,6 +172,23 @@ function PaymentInstructions({ payment, now, onCopy }) {
         </dd>
       </dl>
 
+      {qrUrl &&
+        (qrFailed ? (
+          <p className="small text-danger mb-3" role="status">
+            Không tải được ảnh QR. Vui lòng dùng thông tin chuyển khoản bên
+            trên.
+          </p>
+        ) : (
+          <img
+            src={qrUrl}
+            alt="Mã QR thanh toán SePay cho lịch hẹn này"
+            width={220}
+            height={220}
+            className="img-fluid border rounded mb-3"
+            onError={() => setQrFailed(true)}
+          />
+        ))}
+
       <p className="small text-muted mb-0">
         Thời gian đếm ngược chỉ để tham khảo; trạng thái hợp lệ do backend
         xác định.
@@ -144,6 +205,7 @@ export default function SepayPaymentPanel({
   const [payments, setPayments] = useState(initialPayments);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [creatingVnpay, setCreatingVnpay] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -194,17 +256,17 @@ export default function SepayPaymentPanel({
     };
   }, [appointment.id, onPaymentsChange, refreshKey]);
 
-  const activePending = useMemo(
+  const activePayments = useMemo(
     () =>
-      payments.some(
-        (payment) =>
-          payment.provider === "SEPAY" && isActivePending(payment, now)
+      (Array.isArray(payments) ? payments : []).filter((payment) =>
+        isActivePending(payment, now)
       ),
     [payments, now]
   );
+  const hasActivePayments = activePayments.length > 0;
 
   useEffect(() => {
-    if (!activePending || !pollingEnabled || loading) {
+    if (!hasActivePayments || !pollingEnabled || loading) {
       return undefined;
     }
 
@@ -213,10 +275,10 @@ export default function SepayPaymentPanel({
     }, POLL_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [activePending, loading, pollingEnabled, refreshKey]);
+  }, [hasActivePayments, loading, pollingEnabled, refreshKey]);
 
   useEffect(() => {
-    if (!activePending) {
+    if (!hasActivePayments) {
       return undefined;
     }
 
@@ -225,7 +287,7 @@ export default function SepayPaymentPanel({
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [activePending]);
+  }, [hasActivePayments]);
 
   async function handleCopy(value, label) {
     try {
@@ -272,6 +334,60 @@ export default function SepayPaymentPanel({
     }
   }
 
+  async function handleCreateVnpayPayment() {
+    if (creatingVnpay || loading) {
+      return;
+    }
+
+    setCreatingVnpay(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const created = await createVnpayPayment(appointment.id);
+
+      if (
+        !created?.paymentId ||
+        !created?.paymentUrl ||
+        !Number.isSafeInteger(Number(created.paymentId)) ||
+        Number(created.paymentId) <= 0
+      ) {
+        throw new Error(
+          "Backend không trả về đủ thông tin thanh toán VNPay."
+        );
+      }
+
+      sessionStorage.setItem(
+        VNPAY_PAYMENT_ID_KEY,
+        String(created.paymentId)
+      );
+      sessionStorage.setItem(
+        VNPAY_APPOINTMENT_ID_KEY,
+        String(appointment.id)
+      );
+      window.location.assign(created.paymentUrl);
+    } catch (requestError) {
+      let cleanupFailed = false;
+
+      try {
+        sessionStorage.removeItem(VNPAY_PAYMENT_ID_KEY);
+        sessionStorage.removeItem(VNPAY_APPOINTMENT_ID_KEY);
+      } catch {
+        cleanupFailed = true;
+      }
+
+      setError(
+        cleanupFailed
+          ? "Không thể lưu trạng thái quay về trong phiên trình duyệt."
+          : requestError.message ||
+              "Không thể chuyển đến VNPay. Hãy tải lại trạng thái giao dịch."
+      );
+      setPollingEnabled(false);
+    } finally {
+      setCreatingVnpay(false);
+    }
+  }
+
   function handleRefresh() {
     setError("");
     setNotice("");
@@ -291,20 +407,39 @@ export default function SepayPaymentPanel({
   const hasSuccessfulSepayPayment = successfulPayments.some(
     (payment) => payment.provider === "SEPAY"
   );
-  const activePayments = list.filter((payment) =>
-    payment.provider === "SEPAY" && isActivePending(payment, now)
+  const hasSuccessfulVnpayPayment = successfulPayments.some(
+    (payment) => payment.provider === "VNPAY"
+  );
+  const activePaymentList = list.filter((payment) =>
+    isActivePending(payment, now)
+  );
+  const activeSepayPayments = activePaymentList.filter(
+    (payment) => payment.provider === "SEPAY"
+  );
+  const activeVnpayPayments = activePaymentList.filter(
+    (payment) => payment.provider === "VNPAY"
+  );
+  const activeUnsupportedPayments = activePaymentList.filter(
+    (payment) =>
+      payment.provider !== "SEPAY" && payment.provider !== "VNPAY"
   );
   const activeOtherProviderPayments = list.filter(
     (payment) =>
       payment.provider !== "SEPAY" && isActivePending(payment, now)
   );
   const hasSuccessfulPayment = successfulPayments.length > 0;
-  const canCreate =
+  const canCreateSepay =
     appointment.status === "PENDING" &&
     !hasReview &&
     !hasSuccessfulPayment &&
-    activePayments.length === 0 &&
-    activeOtherProviderPayments.length === 0;
+    activePaymentList.length === 0;
+  const canCreateVnpay =
+    appointment.status === "PENDING" &&
+    !hasReview &&
+    !hasSuccessfulPayment &&
+    activeSepayPayments.length === 0 &&
+    activeUnsupportedPayments.length === 0 &&
+    activeVnpayPayments.length <= 1;
   const isCancelled = appointment.status === "CANCELLED";
 
   return (
@@ -327,7 +462,7 @@ export default function SepayPaymentPanel({
         <button
           type="button"
           className="btn btn-sm btn-outline-primary"
-          disabled={loading || creating}
+          disabled={loading || creating || creatingVnpay}
           onClick={handleRefresh}
         >
           {loading ? "Đang tải..." : "Tải lại thanh toán"}
@@ -370,7 +505,16 @@ export default function SepayPaymentPanel({
                       appointment.status
                     }.`
               }`
-            : "Đã thanh toán qua cổng khác. Lịch không thể tiếp tục thanh toán SePay; vui lòng liên hệ phòng khám."}
+            : hasSuccessfulVnpayPayment
+              ? `Đã thanh toán VNPay thành công.${
+                  appointment.status === "PENDING"
+                    ? " Lịch vẫn đang chờ bác sĩ xác nhận."
+                    : ` Trạng thái lịch hiện tại: ${
+                        APPOINTMENT_STATUS_LABELS[appointment.status] ||
+                        appointment.status
+                      }.`
+                }`
+              : "Đã thanh toán qua cổng khác. Lịch không thể tiếp tục thanh toán; vui lòng liên hệ phòng khám."}
         </div>
       )}
 
@@ -389,10 +533,21 @@ export default function SepayPaymentPanel({
       )}
 
       {!loading &&
+        activeSepayPayments.length > 0 &&
+        !isCancelled &&
+        !hasReview &&
+        !hasSuccessfulPayment && (
+          <div className="alert alert-warning mt-3 mb-0" role="alert">
+            Lịch có giao dịch SePay đang chờ; không thể tạo thêm giao dịch
+            VNPay cho đến khi giao dịch này hết hạn hoặc được xử lý.
+          </div>
+        )}
+
+      {!loading &&
         !isCancelled &&
         !hasReview &&
         !hasSuccessfulPayment &&
-        activePayments.map((payment) => (
+        activeSepayPayments.map((payment) => (
           <div key={payment.paymentId}>
             <div className="mt-3">
               <PaymentStatus payment={payment} now={now} />
@@ -426,7 +581,8 @@ export default function SepayPaymentPanel({
               key={`status-${payment.paymentId}`}
             >
               <span className="small">
-                Giao dịch {payment.provider} #{payment.paymentId}:
+                Giao dịch {getProviderLabel(payment.provider)} #
+                {payment.paymentId}:
               </span>
               <PaymentStatus payment={payment} now={now} />
               {payment.status === "SUCCESS" && payment.paidAt && (
@@ -438,7 +594,7 @@ export default function SepayPaymentPanel({
           );
         })}
 
-      {!loading && canCreate && (
+      {!loading && canCreateSepay && (
         <div className="mt-3">
           {list.length === 0 ? (
             <p className="small text-muted">
@@ -449,15 +605,44 @@ export default function SepayPaymentPanel({
               Không có giao dịch thanh toán còn hiệu lực.
             </p>
           )}
+          <div className="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={creating || creatingVnpay}
+              onClick={handleCreatePayment}
+            >
+              {creating
+                ? "Đang tạo thông tin thanh toán..."
+                : "Tạo thông tin thanh toán SePay Sandbox"}
+            </button>
+            {canCreateVnpay && (
+              <button
+                type="button"
+                className="btn btn-outline-success"
+                disabled={creating || creatingVnpay}
+                onClick={handleCreateVnpayPayment}
+              >
+                {creatingVnpay
+                  ? "Đang chuyển đến VNPay..."
+                  : "Thanh toán bằng VNPay"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!loading && !canCreateSepay && canCreateVnpay && (
+        <div className="mt-3">
           <button
             type="button"
-            className="btn btn-primary"
-            disabled={creating}
-            onClick={handleCreatePayment}
+            className="btn btn-outline-success"
+            disabled={creating || creatingVnpay}
+            onClick={handleCreateVnpayPayment}
           >
-            {creating
-              ? "Đang tạo thông tin thanh toán..."
-              : "Tạo thông tin thanh toán SePay Sandbox"}
+            {creatingVnpay
+              ? "Đang chuyển đến VNPay..."
+              : "Tiếp tục thanh toán VNPay"}
           </button>
         </div>
       )}

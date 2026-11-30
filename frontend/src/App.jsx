@@ -15,6 +15,7 @@ import Doctors from "./pages/Doctors";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyAppointments from "./pages/MyAppointments";
+import VnpayReturn from "./pages/VnpayReturn";
 import Booking from "./pages/Booking";
 import AdminSpecialties from "./pages/AdminSpecialties";
 import AdminDoctors from "./pages/AdminDoctors";
@@ -94,6 +95,18 @@ function App() {
                   patientOnly
                 >
                   <MyAppointments />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/payment/vnpay-return"
+              element={
+                <ProtectedRoute
+                  allowedRoles={["ROLE_PATIENT"]}
+                  patientOnly
+                >
+                  <VnpayReturn />
                 </ProtectedRoute>
               }
             />

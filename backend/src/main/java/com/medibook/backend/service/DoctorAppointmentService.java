@@ -97,16 +97,17 @@ public class DoctorAppointmentService {
             );
         }
 
-        boolean hasValidSepayPayment = payments.stream().anyMatch(
-                payment -> "SEPAY".equals(payment.getProvider())
+        boolean hasValidPayment = payments.stream().anyMatch(
+                payment -> ("SEPAY".equals(payment.getProvider())
+                        || "VNPAY".equals(payment.getProvider()))
                         && payment.getStatus() == PaymentStatus.SUCCESS
                         && !payment.isRequiresReview()
         );
 
-        if (!hasValidSepayPayment) {
+        if (!hasValidPayment) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Chỉ xác nhận lịch sau khi thanh toán SePay thành công."
+                    "Chỉ xác nhận lịch sau khi thanh toán SePay hoặc VNPay thành công."
             );
         }
 

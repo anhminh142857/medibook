@@ -12,7 +12,6 @@ public class VnpayProperties {
     private final String hashSecret;
     private final String payUrl;
     private final String returnUrl;
-    private final long amount;
     private final int expireMinutes;
 
     public VnpayProperties(
@@ -22,33 +21,25 @@ public class VnpayProperties {
             String payUrl,
             @Value("${app.vnpay.return-url:http://localhost:5173/payment/vnpay-return}")
             String returnUrl,
-            @Value("${app.vnpay.amount:100000}") long amount,
             @Value("${app.vnpay.expire-minutes:15}") int expireMinutes
     ) {
         this.tmnCode = tmnCode.trim();
         this.hashSecret = hashSecret.trim();
         this.payUrl = payUrl.trim();
         this.returnUrl = returnUrl.trim();
-        this.amount = amount;
         this.expireMinutes = expireMinutes;
     }
 
+    public boolean hasCredentials() {
+        return tmnCode.matches("[A-Za-z0-9]{8}")
+                && !hashSecret.isBlank();
+    }
+
     public void requireConfigured() {
-        if (!tmnCode.matches("[A-Za-z0-9]{8}")) {
+        if (!hasCredentials()) {
             throw new IllegalStateException(
-                    "Chua cau hinh VNPAY_TMN_CODE hop le."
-            );
-        }
-
-        if (hashSecret.isBlank()) {
-            throw new IllegalStateException(
-                    "Chua cau hinh VNPAY_HASH_SECRET."
-            );
-        }
-
-        if (amount != 100000L) {
-            throw new IllegalStateException(
-                    "Phi kham hien tai phai la 100000 VND."
+                    "Chua cau hinh MEDIBOOK_VNPAY_TMN_CODE hoac "
+                            + "MEDIBOOK_VNPAY_HASH_SECRET hop le."
             );
         }
 
@@ -108,10 +99,6 @@ public class VnpayProperties {
 
     public String getReturnUrl() {
         return returnUrl;
-    }
-
-    public long getAmount() {
-        return amount;
     }
 
     public int getExpireMinutes() {

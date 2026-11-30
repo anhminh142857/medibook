@@ -194,7 +194,7 @@ class DoctorAppointmentServiceTest {
     }
 
     @Test
-    void confirmRejectsSuccessfulPaymentFromAnotherProvider() {
+    void confirmAllowsAValidSuccessfulVnpayPayment() {
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
                         APPOINTMENT_ID
@@ -203,6 +203,35 @@ class DoctorAppointmentServiceTest {
                         PaymentStatus.SUCCESS,
                         false,
                         "VNPAY"
+                )));
+
+        when(appointmentRepository.save(appointment))
+                .thenReturn(appointment);
+
+        var result = service.confirmAppointment(
+                DOCTOR_EMAIL,
+                APPOINTMENT_ID
+        );
+
+        assertEquals("CONFIRMED", result.getStatus());
+        assertEquals("BOOKED", slot.getStatus());
+        verify(emailNotificationService).sendAfterCommit(
+                eq("patient@example.com"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+    }
+
+    @Test
+    void confirmRejectsSuccessfulPaymentFromUnsupportedProvider() {
+        when(paymentRepository
+                .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
+                        APPOINTMENT_ID
+                ))
+                .thenReturn(List.of(payment(
+                        PaymentStatus.SUCCESS,
+                        false,
+                        "OTHER"
                 )));
 
         ResponseStatusException exception = assertThrows(

@@ -1,5 +1,6 @@
 package com.medibook.backend.service;
 
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -7,6 +8,7 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
@@ -21,6 +23,8 @@ import com.medibook.backend.config.VnpayProperties;
 @Component
 public class VnpayGateway {
 
+    private static final long MAX_GATEWAY_AMOUNT = 999_999_999_999L;
+
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -32,6 +36,7 @@ public class VnpayGateway {
 
     public String createPaymentUrl(
             String txnRef,
+            long amount,
             LocalDateTime createdAt,
             LocalDateTime expiresAt,
             String clientIp
@@ -42,6 +47,12 @@ public class VnpayGateway {
                 || !txnRef.matches("[A-Za-z0-9]{1,100}")) {
             throw new IllegalArgumentException(
                     "Ma tham chieu thanh toan khong hop le."
+            );
+        }
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException(
+                    "So tien thanh toan khong hop le."
             );
         }
 
@@ -59,7 +70,7 @@ public class VnpayGateway {
         }
 
         if (clientIp == null
-                || clientIp.length() < 3
+                || clientIp.length() < 7
                 || clientIp.length() > 45
                 || !clientIp.matches("[0-9A-Fa-f:.]+")) {
             throw new IllegalArgumentException(
@@ -67,10 +78,13 @@ public class VnpayGateway {
             );
         }
 
-        long gatewayAmount = Math.multiplyExact(
-                properties.getAmount(),
-                100L
-        );
+        long gatewayAmount = Math.multiplyExact(amount, 100L);
+
+        if (gatewayAmount > MAX_GATEWAY_AMOUNT) {
+            throw new IllegalArgumentException(
+                    "So tien thanh toan vuot qua gioi han VNPAY."
+            );
+        }
 
         Map<String, String> parameters = new TreeMap<>();
 
@@ -152,6 +166,47 @@ public class VnpayGateway {
         );
     }
 
+    public Map<String, String> parseRawQuery(String rawQuery) {
+        if (rawQuery == null || rawQuery.isBlank()) {
+            throw new IllegalArgumentException(
+                    "VNPAY query string is missing."
+            );
+        }
+
+        Map<String, String> parameters = new LinkedHashMap<>();
+
+        for (String pair : rawQuery.split("&", -1)) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+
+            int separator = pair.indexOf('=');
+
+            if (separator <= 0) {
+                throw new IllegalArgumentException(
+                        "Malformed VNPAY query parameter."
+                );
+            }
+
+            String key = decode(pair.substring(0, separator));
+            String value = decode(pair.substring(separator + 1));
+
+            if (!key.startsWith("vnp_")) {
+                continue;
+            }
+
+            if (parameters.containsKey(key)) {
+                throw new IllegalArgumentException(
+                        "Duplicate VNPAY query parameter."
+                );
+            }
+
+            parameters.put(key, value);
+        }
+
+        return parameters;
+    }
+
     private String canonicalQuery(
             Map<String, String> parameters
     ) {
@@ -170,6 +225,13 @@ public class VnpayGateway {
 
     private String encode(String value) {
         return URLEncoder.encode(
+                value,
+                StandardCharsets.UTF_8
+        );
+    }
+
+    private String decode(String value) {
+        return URLDecoder.decode(
                 value,
                 StandardCharsets.UTF_8
         );
