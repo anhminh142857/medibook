@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getAppointmentSlots,
   getDoctors,
@@ -27,6 +27,7 @@ function isFutureSlot(slot) {
 
 export default function Booking() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const doctorId = searchParams.get("doctorId") || "";
 
   const [doctors, setDoctors] = useState([]);
@@ -129,9 +130,7 @@ export default function Booking() {
         )
       );
 
-      setMessage(
-        `Đặt lịch thành công! Mã lịch hẹn: #${appointment.id}.`
-      );
+      navigate(`/my-appointments?payment=${appointment.id}`);
     } catch (err) {
       setError(err.message || "Không đặt được lịch khám.");
     } finally {
@@ -140,7 +139,7 @@ export default function Booking() {
   }
 
   return (
-    <main className="container py-5">
+    <main className="container py-5 patient-ui">
       <div className="catalog-section-heading">
         <div>
           <h1 className="h2 fw-bold">Đặt lịch khám</h1>
@@ -162,7 +161,21 @@ export default function Booking() {
       )}
 
       {error && (
-        <div className="alert alert-danger" role="alert">{error}</div>
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{error}</p>
+          <p className="mb-2">
+            Hãy kiểm tra lựa chọn hiện tại hoặc tải lại khung giờ trước khi
+            thử lại.
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            disabled={loading || bookingId !== null}
+            onClick={() => setReloadKey((current) => current + 1)}
+          >
+            Thử tải lại
+          </button>
+        </div>
       )}
 
       <div className="card shadow-sm mb-4">
@@ -226,7 +239,7 @@ export default function Booking() {
       </div>
 
       {loading ? (
-        <p role="status">Đang tải dữ liệu...</p>
+        <p role="status">Đang tải bác sĩ và khung giờ khám...</p>
       ) : invalidDoctor ? (
         <div className="alert alert-warning">
           Bác sĩ trên đường dẫn không còn tồn tại hoặc chưa được tải.
@@ -258,8 +271,15 @@ export default function Booking() {
                   : slot.status === "AVAILABLE"
                     ? "Còn trống"
                     : slot.status === "BOOKED"
-                      ? "Đã được đặt"
+                      ? "Đã đặt"
                       : "Không nhận đặt";
+                const statusClass = !future
+                  ? "bg-secondary"
+                  : available
+                    ? "bg-success"
+                    : slot.status === "BOOKED"
+                      ? "bg-primary"
+                      : "bg-secondary";
 
                 return (
                   <div className="col-sm-6 col-lg-4" key={slot.id}>
@@ -271,8 +291,12 @@ export default function Booking() {
                           {formatTime(slot.endTime)}
                         </h3>
 
-                        <p className={available ? "text-success" : "text-muted"}>
-                          {label}
+                        <p className="mb-3">
+                          <span
+                            className={`badge status-badge ${statusClass}`}
+                          >
+                            {label}
+                          </span>
                         </p>
 
                         <button

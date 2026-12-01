@@ -2,7 +2,10 @@ package com.medibook.backend.service;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.medibook.backend.dto.AppointmentResponse;
+import com.medibook.backend.dto.DoctorAppointmentResponse;
 import com.medibook.backend.entity.Appointment;
 import com.medibook.backend.entity.AppointmentSlot;
 import com.medibook.backend.entity.Doctor;
@@ -49,15 +53,45 @@ public class DoctorAppointmentService {
     }
 
     @Transactional(readOnly = true)
-    public List<AppointmentResponse> getMyAppointments(
+    public List<DoctorAppointmentResponse> getMyAppointments(
             String doctorEmail
     ) {
         Doctor doctor = requireCurrentDoctor(doctorEmail);
 
-        return appointmentRepository
-                .findAllForDoctorId(doctor.getId())
-                .stream()
-                .map(this::toResponse)
+        List<Appointment> appointments =
+                appointmentRepository.findAllForDoctorId(doctor.getId());
+        if (appointments.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> appointmentIds = appointments.stream()
+                .map(Appointment::getId)
+                .toList();
+        List<PaymentTransactionRepository.DoctorAppointmentPaymentProjection>
+                paymentRows =
+                paymentRepository.findDoctorPaymentsForAppointments(
+                        appointmentIds
+                );
+        Map<Long, List<PaymentTransactionRepository
+                .DoctorAppointmentPaymentProjection>> paymentsByAppointment =
+                new HashMap<>();
+        for (var payment : paymentRows) {
+            paymentsByAppointment
+                    .computeIfAbsent(
+                            payment.getAppointmentId(),
+                            ignored -> new ArrayList<>()
+                    )
+                    .add(payment);
+        }
+
+        return appointments.stream()
+                .map(appointment -> toDoctorResponse(
+                        appointment,
+                        paymentsByAppointment.getOrDefault(
+                                appointment.getId(),
+                                List.of()
+                        )
+                ))
                 .toList();
     }
 
@@ -363,5 +397,98 @@ public class DoctorAppointmentService {
                 slot.getEndTime(),
                 appointment.getStatus()
         );
+    }
+
+    private DoctorAppointmentResponse toDoctorResponse(
+            Appointment appointment,
+            List<PaymentTransactionRepository
+                    .DoctorAppointmentPaymentProjection> payments
+    ) {
+        DoctorPaymentSummary paymentSummary = summarizePayments(payments);
+        AppointmentSlot slot = appointment.getSlot();
+
+        return new DoctorAppointmentResponse(
+                appointment.getId(),
+                appointment.getPatient().getId(),
+                appointment.getPatient().getFullName(),
+                appointment.getDoctor().getId(),
+                appointment.getDoctor().getFullName(),
+                slot.getId(),
+                slot.getSlotDate(),
+                slot.getStartTime(),
+                slot.getEndTime(),
+                appointment.getStatus(),
+                paymentSummary.status(),
+                paymentSummary.provider(),
+                paymentSummary.paidAmount()
+        );
+    }
+
+    private DoctorPaymentSummary summarizePayments(
+            List<PaymentTransactionRepository
+                    .DoctorAppointmentPaymentProjection> payments
+    ) {
+        if (payments.isEmpty()) {
+            return new DoctorPaymentSummary("NONE", null, null);
+        }
+
+        PaymentTransactionRepository.DoctorAppointmentPaymentProjection
+                successfulPayment = payments.stream()
+                        .filter(payment ->
+                                ("SEPAY".equals(payment.getProvider())
+                                        || "VNPAY".equals(
+                                                payment.getProvider()
+                                        ))
+                                        && payment.getStatus()
+                                                == PaymentStatus.SUCCESS
+                                        && !payment.getRequiresReview()
+                        )
+                        .findFirst()
+                        .orElse(null);
+
+        boolean requiresReview = payments.stream()
+                .anyMatch(
+                        PaymentTransactionRepository
+                                .DoctorAppointmentPaymentProjection
+                                ::getRequiresReview
+                );
+        if (requiresReview) {
+            var displayedPayment = successfulPayment == null
+                    ? payments.get(0)
+                    : successfulPayment;
+            return new DoctorPaymentSummary(
+                    "REQUIRES_REVIEW",
+                    displayedPayment.getProvider(),
+                    successfulPayment == null
+                            ? null
+                            : successfulPayment.getAmount()
+            );
+        }
+
+        if (successfulPayment != null) {
+            return new DoctorPaymentSummary(
+                    PaymentStatus.SUCCESS.name(),
+                    successfulPayment.getProvider(),
+                    successfulPayment.getAmount()
+            );
+        }
+
+        var latestPayment = payments.get(0);
+        String latestStatus = latestPayment.getStatus().name();
+        if (PaymentStatus.SUCCESS.name().equals(latestStatus)) {
+            latestStatus = "NOT_ELIGIBLE";
+        }
+        return new DoctorPaymentSummary(
+                latestStatus,
+                latestPayment.getProvider(),
+                null
+        );
+    }
+
+    private record DoctorPaymentSummary(
+            String status,
+            String provider,
+            Long paidAmount
+    ) {
     }
 }

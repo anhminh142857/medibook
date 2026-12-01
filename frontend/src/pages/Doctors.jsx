@@ -75,7 +75,7 @@ export default function Doctors() {
   });
 
   return (
-    <main className="container py-5">
+    <main className="container py-5 patient-ui">
       <div className="catalog-section-heading">
         <div>
           <h1 className="h2 fw-bold">Danh sách bác sĩ</h1>
@@ -157,7 +157,21 @@ export default function Doctors() {
       </div>
 
       {error && (
-        <div className="alert alert-danger" role="alert">{error}</div>
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{error}</p>
+          <p className="mb-2">
+            Bạn có thể tải lại danh sách hoặc thử đổi bộ lọc sau khi dữ liệu
+            được tải thành công.
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            disabled={loading}
+            onClick={() => setReloadKey((value) => value + 1)}
+          >
+            Thử tải lại danh sách
+          </button>
+        </div>
       )}
 
       {loading ? (

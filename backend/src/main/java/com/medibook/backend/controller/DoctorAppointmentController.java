@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.medibook.backend.dto.AppointmentResponse;
+import com.medibook.backend.dto.DoctorAppointmentResponse;
 import com.medibook.backend.service.DoctorAppointmentService;
 
 @RestController
@@ -28,10 +29,10 @@ public class DoctorAppointmentController {
     }
 
     @GetMapping
-    public ResponseEntity<List<AppointmentResponse>> getMyAppointments(
+    public ResponseEntity<List<DoctorAppointmentResponse>> getMyAppointments(
             Principal principal
     ) {
-        List<AppointmentResponse> appointments =
+        List<DoctorAppointmentResponse> appointments =
                 doctorAppointmentService.getMyAppointments(
                         principal.getName()
                 );

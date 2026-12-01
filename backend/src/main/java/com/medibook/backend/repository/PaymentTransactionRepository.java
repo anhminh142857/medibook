@@ -1,5 +1,7 @@
 package com.medibook.backend.repository;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,10 +35,86 @@ public interface PaymentTransactionRepository
             Long appointmentId
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select p
+            from PaymentTransaction p
+            where p.appointment.id = :appointmentId
+            order by p.createdAt desc, p.id desc
+            """)
+    List<PaymentTransaction>
+    findAllByAppointment_IdForUpdate(
+            @Param("appointmentId") Long appointmentId
+    );
+
     List<PaymentTransaction>
     findAllByAppointment_IdAndProviderOrderByCreatedAtDescIdDesc(
             Long appointmentId,
             String provider
+    );
+
+    @Query("""
+            select p.appointment.id as appointmentId,
+                   p.status as status,
+                   p.provider as provider,
+                   p.expiresAt as expiresAt
+            from PaymentTransaction p
+            where p.appointment.id in :appointmentIds
+            order by p.createdAt desc, p.id desc
+            """)
+    List<RecentPaymentProjection> findRecentPaymentsForAppointments(
+            @Param("appointmentIds") Collection<Long> appointmentIds
+    );
+
+    @Query("""
+            select p.appointment.id as appointmentId,
+                   p.status as status,
+                   p.provider as provider,
+                   p.amount as amount,
+                   p.requiresReview as requiresReview
+            from PaymentTransaction p
+            where p.appointment.id in :appointmentIds
+            order by p.appointment.id asc, p.createdAt desc, p.id desc
+            """)
+    List<DoctorAppointmentPaymentProjection>
+    findDoctorPaymentsForAppointments(
+            @Param("appointmentIds") Collection<Long> appointmentIds
+    );
+
+    @Query("""
+            select p.provider as provider,
+                   count(p.id) as paidCount,
+                   sum(p.amount) as paidAmount
+            from PaymentTransaction p
+            where p.status = :status
+              and p.paidAt >= :from
+              and p.paidAt < :to
+              and p.currency = 'VND'
+            group by p.provider
+            order by p.provider
+            """)
+    List<ProviderPaymentSummaryProjection> summarizePaidByProvider(
+            @Param("status") PaymentStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    @Query("""
+            select count(case when p.expiresAt > :now
+                              then p.id else null end) as pendingCount,
+                   count(case when p.expiresAt <= :now
+                              then p.id else null end) as expiredCount
+            from PaymentTransaction p
+            where p.status = :status
+              and p.createdAt >= :from
+              and p.createdAt < :to
+              and p.currency = 'VND'
+            """)
+    PendingPaymentCountsProjection countPendingAndExpired(
+            @Param("status") PaymentStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("now") LocalDateTime now
     );
 
     @Query("""
@@ -57,4 +135,40 @@ public interface PaymentTransactionRepository
     Optional<PaymentTransaction> findByTxnRefForUpdate(
             @Param("txnRef") String txnRef
     );
+
+    interface ProviderPaymentSummaryProjection {
+        String getProvider();
+
+        Long getPaidCount();
+
+        Long getPaidAmount();
+    }
+
+    interface PendingPaymentCountsProjection {
+        Long getPendingCount();
+
+        Long getExpiredCount();
+    }
+
+    interface RecentPaymentProjection {
+        Long getAppointmentId();
+
+        PaymentStatus getStatus();
+
+        String getProvider();
+
+        LocalDateTime getExpiresAt();
+    }
+
+    interface DoctorAppointmentPaymentProjection {
+        Long getAppointmentId();
+
+        PaymentStatus getStatus();
+
+        String getProvider();
+
+        Long getAmount();
+
+        boolean getRequiresReview();
+    }
 }

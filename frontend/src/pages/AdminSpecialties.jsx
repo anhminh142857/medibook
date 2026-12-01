@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   createSpecialty,
   deleteSpecialty,
@@ -13,32 +12,37 @@ const emptyForm = {
 };
 
 export default function AdminSpecialties() {
-  const navigate = useNavigate();
-
   const [specialties, setSpecialties] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const loadSpecialties = useCallback(async (signal) => {
-    try {
-      setLoading(true);
-      setError("");
+    setLoading(true);
+    setLoadError("");
 
+    try {
       const data = await getSpecialties(signal);
 
-      setSpecialties(data);
+      if (!signal || !signal.aborted) {
+        setSpecialties(data);
+      }
     } catch (err) {
-      if (err.name === "AbortError") {
+      if (err.name === "AbortError" || (signal && signal.aborted)) {
         return;
       }
 
-      setError(err.message || "Không tải được danh sách chuyên khoa.");
+      setLoadError(err.message || "Không tải được danh sách chuyên khoa.");
     } finally {
-      setLoading(false);
+      if (!signal || !signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -48,7 +52,7 @@ export default function AdminSpecialties() {
     loadSpecialties(controller.signal);
 
     return () => controller.abort();
-  }, [loadSpecialties]);
+  }, [loadSpecialties, reloadKey]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -147,9 +151,21 @@ export default function AdminSpecialties() {
     }
   };
 
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("vi");
+  const filteredSpecialties = specialties.filter((specialty) => {
+    return (
+      (specialty.name || "")
+        .toLocaleLowerCase("vi")
+        .includes(normalizedSearch) ||
+      (specialty.description || "")
+        .toLocaleLowerCase("vi")
+        .includes(normalizedSearch)
+    );
+  });
+
   return (
-    <main className="container py-5">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+    <main className="container py-5 admin-management-page">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý chuyên khoa
@@ -160,23 +176,33 @@ export default function AdminSpecialties() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-outline-secondary"
-          onClick={() => navigate("/")}
-        >
-          Về trang chủ
-        </button>
+        <a href="#specialty-name" className="btn btn-primary">
+          Thêm chuyên khoa
+        </a>
       </div>
 
       {error && (
-        <div className="alert alert-danger">
+        <div className="alert alert-danger" role="alert">
           {error}
         </div>
       )}
 
+      {loadError && (
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{loadError}</p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            disabled={loading}
+            onClick={() => setReloadKey((value) => value + 1)}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {success && (
-        <div className="alert alert-success">
+        <div className="alert alert-success" role="status">
           {success}
         </div>
       )}
@@ -266,13 +292,34 @@ export default function AdminSpecialties() {
                 Danh sách chuyên khoa
               </h2>
 
+              <div className="mb-3">
+                <label
+                  htmlFor="specialty-search"
+                  className="form-label"
+                >
+                  Tìm theo tên hoặc mô tả chuyên khoa
+                </label>
+                <input
+                  id="specialty-search"
+                  type="search"
+                  className="form-control"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  placeholder="Nhập tên hoặc mô tả chuyên khoa"
+                />
+              </div>
+
               {loading ? (
-                <p className="text-muted mb-0">
+                <p className="text-muted mb-0" role="status">
                   Đang tải danh sách chuyên khoa...
                 </p>
-              ) : specialties.length === 0 ? (
+              ) : loadError ? null : specialties.length === 0 ? (
                 <p className="text-muted mb-0">
                   Chưa có chuyên khoa nào.
+                </p>
+              ) : filteredSpecialties.length === 0 ? (
+                <p className="text-muted mb-0">
+                  Không tìm thấy chuyên khoa phù hợp với từ khóa.
                 </p>
               ) : (
                 <div className="table-responsive">
@@ -292,7 +339,7 @@ export default function AdminSpecialties() {
                     </thead>
 
                     <tbody>
-                      {specialties.map((specialty) => (
+                      {filteredSpecialties.map((specialty) => (
                         <tr key={specialty.id}>
                           <td>{specialty.id}</td>
                           <td className="fw-semibold">

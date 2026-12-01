@@ -1,6 +1,7 @@
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, Arial, sans-serif;
+  font-size: 16px;
   color: #212529;
   background-color: #f5f7fb;
   color-scheme: light;
@@ -8,6 +9,14 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  --medibook-text: #212529;
+  --medibook-surface: #ffffff;
+  --medibook-background: #f5f7fb;
+  --medibook-border: #dce3ec;
+  --medibook-primary: #2563eb;
+  --medibook-success: #15803d;
+  --medibook-warning: #a16207;
+  --medibook-danger: #b91c1c;
 }
 
 *,
@@ -28,8 +37,8 @@ body {
   font-family: inherit;
   font-size: 16px;
   line-height: 1.5;
-  color: #212529;
-  background-color: #f5f7fb;
+  color: var(--medibook-text);
+  background-color: var(--medibook-background);
   text-align: left;
 }
 
@@ -49,6 +58,19 @@ h4,
 h5,
 h6 {
   color: #172b4d;
+}
+
+a {
+  color: var(--medibook-primary);
+}
+
+a:hover {
+  color: #1d4ed8;
+}
+
+:focus-visible {
+  outline: 3px solid #ffbf47;
+  outline-offset: 2px;
 }
 
 button,

@@ -54,6 +54,7 @@ public class SepayWebhookService {
     private final AppointmentRepository appointmentRepository;
     private final PaymentTransactionRepository paymentRepository;
     private final SepayWebhookEventRepository eventRepository;
+    private final AppointmentService appointmentService;
     private final String expectedAccount;
     private final String expectedGateway;
 
@@ -64,13 +65,15 @@ public class SepayWebhookService {
             @Value("${app.sepay.receiver-account:}")
             String expectedAccount,
             @Value("${app.sepay.receiver-gateway:}")
-            String expectedGateway
+            String expectedGateway,
+            AppointmentService appointmentService
     ) {
         this.appointmentRepository = appointmentRepository;
         this.paymentRepository = paymentRepository;
         this.eventRepository = eventRepository;
         this.expectedAccount = expectedAccount;
         this.expectedGateway = expectedGateway;
+        this.appointmentService = appointmentService;
     }
 
     @Transactional
@@ -228,7 +231,8 @@ public class SepayWebhookService {
             reviewReason = "PAYMENT_ALREADY_REQUIRES_REVIEW";
         } else if (payment.getStatus() != PaymentStatus.PENDING) {
             reviewReason = "PAYMENT_NOT_PENDING";
-        } else if (!"PENDING".equals(appointment.getStatus())) {
+        } else if (!"PENDING".equals(appointment.getStatus())
+                && !"PENDING_PAYMENT".equals(appointment.getStatus())) {
             reviewReason = "APPOINTMENT_NOT_PENDING";
         } else if (payment.getAmount() == null
                 || payment.getAmount().longValue() != amount) {
@@ -239,9 +243,6 @@ public class SepayWebhookService {
                 payment.getCreatedAt().truncatedTo(ChronoUnit.SECONDS)
         )) {
             reviewReason = "TRANSFER_BEFORE_PAYMENT_CREATED";
-        } else if (!bankTime.isBefore(payment.getExpiresAt())
-                || !receivedAt.isBefore(payment.getExpiresAt())) {
-            reviewReason = "PAYMENT_EXPIRED_OR_DELIVERY_LATE";
         }
 
         LocalDateTime appointmentStart = LocalDateTime.of(
@@ -287,6 +288,12 @@ public class SepayWebhookService {
         payment.setPaidAt(bankTime);
         payment.setRequiresReview(false);
         payment.setReviewReason(null);
+
+        if (appointmentService != null) {
+            appointmentService.confirmPaymentSuccess(appointment);
+        } else if ("PENDING_PAYMENT".equals(appointment.getStatus())) {
+            appointment.setStatus("PENDING");
+        }
 
         recordEvent(
                 eventKey, fingerprint, "SUCCESS", payment.getId(),

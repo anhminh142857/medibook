@@ -35,17 +35,20 @@ public class VnpayWebhookService {
     private final PaymentTransactionRepository paymentRepository;
     private final VnpayGateway gateway;
     private final VnpayProperties properties;
+    private final AppointmentService appointmentService;
 
     public VnpayWebhookService(
             AppointmentRepository appointmentRepository,
             PaymentTransactionRepository paymentRepository,
             VnpayGateway gateway,
-            VnpayProperties properties
+            VnpayProperties properties,
+            AppointmentService appointmentService
     ) {
         this.appointmentRepository = appointmentRepository;
         this.paymentRepository = paymentRepository;
         this.gateway = gateway;
         this.properties = properties;
+        this.appointmentService = appointmentService;
     }
 
     @Transactional
@@ -245,6 +248,12 @@ public class VnpayWebhookService {
         payment.setRequiresReview(false);
         payment.setReviewReason(null);
 
+        if (appointmentService != null) {
+            appointmentService.confirmPaymentSuccess(appointment);
+        } else if ("PENDING_PAYMENT".equals(appointment.getStatus())) {
+            appointment.setStatus("PENDING");
+        }
+
         return reply(
                 "00",
                 "Confirm Success",
@@ -304,12 +313,8 @@ public class VnpayWebhookService {
             return "PAYMENT_ALREADY_REQUIRES_REVIEW";
         }
 
-        if (!receivedAt.isBefore(payment.getExpiresAt())
-                || !paidAt.isBefore(payment.getExpiresAt())) {
-            return "PAYMENT_EXPIRED_OR_IPN_LATE";
-        }
-
         if (!"PENDING".equals(appointment.getStatus())
+                && !"PENDING_PAYMENT".equals(appointment.getStatus())
                 || appointment.getSlot() == null
                 || !"BOOKED".equals(appointment.getSlot().getStatus())) {
             return "APPOINTMENT_NOT_VALID";

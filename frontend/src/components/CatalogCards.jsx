@@ -27,7 +27,7 @@ export function SpecialtyCard({ specialty }) {
 
         <Link
           to={`/doctors?specialtyId=${encodeURIComponent(specialty.id)}`}
-          className="btn btn-outline-primary align-self-start"
+          className="btn btn-outline-primary w-100"
         >
           Xem bác sĩ
         </Link>
@@ -48,7 +48,7 @@ export function DoctorCard({ doctor }) {
           <div>
             <h3 className="h5 mb-1">{doctor.fullName}</h3>
 
-            <span className="text-primary small">
+            <span className="specialty-chip">
               {doctor.specialtyName || "Chưa cập nhật chuyên khoa"}
             </span>
           </div>

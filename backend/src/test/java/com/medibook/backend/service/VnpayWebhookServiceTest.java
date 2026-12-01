@@ -2,6 +2,7 @@ package com.medibook.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -53,6 +54,9 @@ class VnpayWebhookServiceTest {
     @Mock
     private PaymentTransactionRepository paymentRepository;
 
+    @Mock
+    private AppointmentService appointmentService;
+
     private VnpayWebhookService service;
     private Appointment appointment;
     private PaymentTransaction payment;
@@ -70,7 +74,8 @@ class VnpayWebhookServiceTest {
                 appointmentRepository,
                 paymentRepository,
                 new VnpayGateway(properties),
-                properties
+                properties,
+                appointmentService
         );
 
         AppointmentSlot slot = new AppointmentSlot();
@@ -195,7 +200,7 @@ class VnpayWebhookServiceTest {
     }
 
     @Test
-    void lateSuccessIsRecordedAsSuccessRequiringReview() {
+    void lateSuccessIsRecordedAsSuccessWithoutReview() {
         stubPaymentLookup();
         payment.setExpiresAt(LocalDateTime.now(ZONE).minusMinutes(1));
 
@@ -205,11 +210,8 @@ class VnpayWebhookServiceTest {
 
         assertEquals("00", response.rspCode());
         assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
-        assertTrue(payment.isRequiresReview());
-        assertEquals(
-                "PAYMENT_EXPIRED_OR_IPN_LATE",
-                payment.getReviewReason()
-        );
+        assertFalse(payment.isRequiresReview());
+        assertNull(payment.getReviewReason());
     }
 
     @Test

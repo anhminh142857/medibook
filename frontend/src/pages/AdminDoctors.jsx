@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -27,7 +27,10 @@ export default function AdminDoctors() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [accountEmail, setAccountEmail] = useState("");
@@ -35,37 +38,40 @@ export default function AdminDoctors() {
   const [linkError, setLinkError] = useState("");
   const [linkSuccess, setLinkSuccess] = useState("");
 
+  const loadData = useCallback(async (signal) => {
+    setLoading(true);
+    setLoadError("");
+
+    try {
+      const [doctorData, specialtyData] = await Promise.all([
+        getDoctors(signal),
+        getSpecialties(signal),
+      ]);
+
+      if (!signal.aborted) {
+        setDoctors(doctorData);
+        setSpecialties(specialtyData);
+      }
+    } catch (err) {
+      if (!signal.aborted) {
+        setLoadError(
+          err.message || "Không tải được dữ liệu quản lý bác sĩ."
+        );
+      }
+    } finally {
+      if (!signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadData() {
-      try {
-        const [doctorData, specialtyData] = await Promise.all([
-          getDoctors(controller.signal),
-          getSpecialties(controller.signal),
-        ]);
-
-        if (!controller.signal.aborted) {
-          setDoctors(doctorData);
-          setSpecialties(specialtyData);
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err.message || "Không tải được dữ liệu quản lý bác sĩ."
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadData();
+    loadData(controller.signal);
 
     return () => controller.abort();
-  }, []);
+  }, [loadData, reloadKey]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -231,10 +237,21 @@ export default function AdminDoctors() {
   }
 
   const busy = saving || linking;
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("vi");
+  const filteredDoctors = doctors.filter((doctor) => {
+    return (
+      (doctor.fullName || "")
+        .toLocaleLowerCase("vi")
+        .includes(normalizedSearch) ||
+      (doctor.specialtyName || "")
+        .toLocaleLowerCase("vi")
+        .includes(normalizedSearch)
+    );
+  });
 
   return (
-    <main className="container py-5">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <main className="container py-5 admin-management-page">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý bác sĩ
@@ -245,14 +262,28 @@ export default function AdminDoctors() {
           </p>
         </div>
 
-        <Link to="/" className="btn btn-outline-secondary">
-          Về trang chủ
-        </Link>
+        <a href="#doctor-full-name" className="btn btn-primary">
+          Thêm bác sĩ
+        </a>
       </div>
 
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}
+        </div>
+      )}
+
+      {loadError && (
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{loadError}</p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            disabled={loading}
+            onClick={() => setReloadKey((value) => value + 1)}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -263,7 +294,7 @@ export default function AdminDoctors() {
       )}
 
       {loading ? (
-        <p className="text-muted">Đang tải dữ liệu...</p>
+        <p className="text-muted" role="status">Đang tải dữ liệu...</p>
       ) : (
         <>
           <div className="row g-4">
@@ -276,7 +307,7 @@ export default function AdminDoctors() {
                       : "Thêm bác sĩ"}
                   </h2>
 
-                  {specialties.length === 0 && (
+                  {!loadError && specialties.length === 0 && (
                     <div className="alert alert-warning">
                       Chưa có chuyên khoa.{" "}
                       <Link to="/admin/specialties">
@@ -417,9 +448,34 @@ export default function AdminDoctors() {
                     Danh sách bác sĩ ({doctors.length})
                   </h2>
 
-                  {doctors.length === 0 ? (
+                  <div className="mb-3">
+                    <label
+                      htmlFor="doctor-search"
+                      className="form-label"
+                    >
+                      Tìm theo tên bác sĩ hoặc chuyên khoa
+                    </label>
+                    <input
+                      id="doctor-search"
+                      type="search"
+                      className="form-control"
+                      value={searchTerm}
+                      onChange={(event) => setSearchTerm(event.target.value)}
+                      placeholder="Nhập tên bác sĩ hoặc chuyên khoa"
+                    />
+                  </div>
+
+                  {loading ? (
+                    <p className="text-muted mb-0" role="status">
+                      Đang tải danh sách bác sĩ...
+                    </p>
+                  ) : loadError ? null : doctors.length === 0 ? (
                     <p className="text-muted mb-0">
                       Chưa có bác sĩ nào.
+                    </p>
+                  ) : filteredDoctors.length === 0 ? (
+                    <p className="text-muted mb-0">
+                      Không tìm thấy bác sĩ phù hợp với từ khóa.
                     </p>
                   ) : (
                     <div className="table-responsive">
@@ -437,7 +493,7 @@ export default function AdminDoctors() {
                         </thead>
 
                         <tbody>
-                          {doctors.map((doctor) => (
+                          {filteredDoctors.map((doctor) => (
                             <tr key={doctor.id}>
                               <td>{doctor.id}</td>
 

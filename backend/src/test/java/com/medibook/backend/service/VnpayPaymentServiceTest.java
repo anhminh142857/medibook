@@ -85,7 +85,7 @@ class VnpayPaymentServiceTest {
         appointment.setPatient(patient);
         appointment.setDoctor(new Doctor());
         appointment.setSlot(slot);
-        appointment.setStatus("PENDING");
+        appointment.setStatus("PENDING_PAYMENT");
     }
 
     @Test
@@ -122,6 +122,25 @@ class VnpayPaymentServiceTest {
                 any(LocalDateTime.class),
                 eq("127.0.0.1")
         );
+    }
+
+    @Test
+    void createPaymentRejectsAppointmentNotWaitingForPayment() {
+        appointment.setStatus("PENDING");
+        when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
+                .thenReturn(Optional.of(appointment));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createPayment(
+                        PATIENT_EMAIL,
+                        APPOINTMENT_ID,
+                        "127.0.0.1"
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verifyNoInteractions(paymentRepository, gateway);
     }
 
     @Test

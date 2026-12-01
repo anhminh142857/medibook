@@ -137,7 +137,7 @@ public class AppointmentService {
         appointment.setPatient(patient);
         appointment.setDoctor(slot.getDoctor());
         appointment.setSlot(slot);
-        appointment.setStatus("PENDING");
+        appointment.setStatus("PENDING_PAYMENT");
 
         Appointment savedAppointment =
                 appointmentRepository.save(appointment);
@@ -150,8 +150,6 @@ public class AppointmentService {
                 savedAppointment.getId(),
                 patient.getId()
         );
-
-        scheduleNotification(savedAppointment, false);
 
         return toResponse(savedAppointment);
     }
@@ -179,10 +177,11 @@ public class AppointmentService {
             return toResponse(appointment);
         }
 
-        if (!"PENDING".equals(appointment.getStatus())) {
+        if (!"PENDING".equals(appointment.getStatus())
+                && !"PENDING_PAYMENT".equals(appointment.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Chỉ có thể hủy lịch hẹn đang chờ xử lý."
+                    "Chỉ có thể hủy lịch hẹn đang chờ xử lý hoặc thanh toán."
             );
         }
 
@@ -197,6 +196,15 @@ public class AppointmentService {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Giao dịch cần phòng khám kiểm tra. Vui lòng liên hệ phòng khám; hệ thống không tự xử lý hoàn tiền."
+            );
+        }
+
+        if (payments.stream().anyMatch(
+                payment -> payment.getStatus() == PaymentStatus.PENDING
+        )) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Giao dịch đang được xử lý. Hệ thống không tự hủy lịch lúc này."
             );
         }
 
@@ -250,6 +258,16 @@ public class AppointmentService {
         scheduleNotification(appointment, true);
 
         return toResponse(appointment);
+    }
+
+    public void confirmPaymentSuccess(Appointment appointment) {
+        if (appointment == null) {
+            return;
+        }
+
+        appointment.setStatus("PENDING");
+        appointmentRepository.save(appointment);
+        scheduleNotification(appointment, false);
     }
 
     private void scheduleNotification(

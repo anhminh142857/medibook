@@ -111,7 +111,7 @@ public class DataSeeder implements CommandLineRunner {
         Role patientRole = findOrCreateRole("ROLE_PATIENT");
 
         findOrCreateUser(
-                "Quản trị viên Demo",
+                "Quản trị viên",
                 "admin.demo@medibook.local",
                 "0900000001",
                 adminRole

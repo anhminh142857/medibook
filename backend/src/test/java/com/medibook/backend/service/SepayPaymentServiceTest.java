@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -75,7 +77,7 @@ class SepayPaymentServiceTest {
         appointment.setPatient(patient);
         appointment.setDoctor(new Doctor());
         appointment.setSlot(slot);
-        appointment.setStatus("PENDING");
+        appointment.setStatus("PENDING_PAYMENT");
     }
 
     @Test
@@ -106,6 +108,53 @@ class SepayPaymentServiceTest {
         verify(paymentRepository, never()).saveAndFlush(
                 org.mockito.ArgumentMatchers.any(PaymentTransaction.class)
         );
+    }
+
+    @Test
+    void createsSePayPaymentWhenSelectedForPendingPaymentAppointment() {
+        when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
+                .thenReturn(Optional.of(appointment));
+        when(paymentRepository.existsByAppointment_IdAndStatus(
+                APPOINTMENT_ID,
+                PaymentStatus.SUCCESS
+        )).thenReturn(false);
+        when(paymentRepository
+                .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
+                        APPOINTMENT_ID
+                ))
+                .thenReturn(List.of());
+        when(paymentRepository.findByTxnRef("BAM00000005"))
+                .thenReturn(Optional.empty());
+        Mockito.doAnswer(invocation -> {
+            PaymentTransaction saved = invocation.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(5L);
+            }
+            return saved;
+        }).when(paymentRepository).saveAndFlush(any(PaymentTransaction.class));
+
+        var result = service.createPayment(PATIENT_EMAIL, APPOINTMENT_ID);
+
+        assertEquals("SEPAY", result.provider());
+        assertEquals(PaymentStatus.PENDING.name(), result.status());
+        assertEquals("BAM00000005", result.txnRef());
+        verify(paymentRepository, org.mockito.Mockito.times(2))
+                .saveAndFlush(any(PaymentTransaction.class));
+    }
+
+    @Test
+    void createPaymentRejectsAppointmentNotWaitingForPayment() {
+        appointment.setStatus("PENDING");
+        when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
+                .thenReturn(Optional.of(appointment));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createPayment(PATIENT_EMAIL, APPOINTMENT_ID)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verifyNoInteractions(paymentRepository);
     }
 
     @Test

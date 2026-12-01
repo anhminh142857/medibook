@@ -12,7 +12,36 @@ const SUGGESTIONS = [
   "Vì sao chưa thể hoàn thành lịch khám?",
 ];
 
+function canShowAssistant() {
+  const token = localStorage.getItem("token");
+  const savedUser = localStorage.getItem("user");
+
+  if (
+    !token ||
+    token.trim() === "" ||
+    token === "null" ||
+    token === "undefined" ||
+    !savedUser
+  ) {
+    return true;
+  }
+
+  try {
+    const user = JSON.parse(savedUser);
+    const roles = Array.isArray(user?.roles) ? user.roles : [];
+
+    return (
+      roles.includes("ROLE_PATIENT") &&
+      !roles.includes("ROLE_ADMIN") &&
+      !roles.includes("ROLE_DOCTOR")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function AiAssistant() {
+  const [visible, setVisible] = useState(canShowAssistant);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [question, setQuestion] = useState("");
@@ -36,6 +65,7 @@ export default function AiAssistant() {
       requestIdRef.current += 1;
       controllerRef.current?.abort();
 
+      setVisible(canShowAssistant());
       setMessages([WELCOME_MESSAGE]);
       setQuestion("");
       setError("");
@@ -152,7 +182,7 @@ export default function AiAssistant() {
 
         if (response.status === 503) {
           throw new Error(
-            "Trợ lý chưa sẵn sàng. Kiểm tra Ollama đang chạy và backend đã bật AI."
+            "Trợ lý hiện chưa khả dụng. Vui lòng thử lại sau; nếu vẫn lỗi, hãy kiểm tra cấu hình AI của backend."
           );
         }
 
@@ -225,6 +255,10 @@ export default function AiAssistant() {
   function handleSubmit(event) {
     event.preventDefault();
     sendQuestion(question);
+  }
+
+  if (!visible) {
+    return null;
   }
 
   return (

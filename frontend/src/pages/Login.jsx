@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { loginUser } from "../api/authApi";
 import { loginWithGoogle } from "../api/googleAuthApi";
 import GoogleLoginButton from "../components/GoogleLoginButton";
 
 export default function Login() {
+  const location = useLocation();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -39,15 +40,24 @@ export default function Login() {
 
     window.dispatchEvent(new Event("auth-changed"));
 
-    const isPatient =
-      Array.isArray(user.roles) &&
-      user.roles.includes("ROLE_PATIENT");
+    const roles = Array.isArray(user.roles) ? user.roles : [];
+    const requestedPath = location.state && location.state.from;
+    const returnPath =
+      typeof requestedPath === "string" &&
+      requestedPath.startsWith("/") &&
+      !requestedPath.startsWith("//")
+        ? requestedPath
+        : null;
 
-    if (isPatient) {
-      navigate("/my-appointments", { replace: true });
-    } else {
-      navigate("/", { replace: true });
-    }
+    const rolePath = roles.includes("ROLE_ADMIN")
+      ? "/admin"
+      : roles.includes("ROLE_DOCTOR")
+        ? "/doctor"
+        : roles.includes("ROLE_PATIENT")
+          ? "/my-appointments"
+          : "/";
+
+    navigate(returnPath || rolePath, { replace: true });
   }
 
   const handleSubmit = async (event) => {

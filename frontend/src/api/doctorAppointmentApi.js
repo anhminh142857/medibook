@@ -39,6 +39,11 @@ async function sendRequest(path = "", options = {}) {
     try {
       data = JSON.parse(text);
     } catch {
+      if (response.status === 409) {
+        throw new Error(
+          "Lịch hẹn chưa đủ điều kiện thực hiện. Tải lại danh sách và kiểm tra trạng thái thanh toán."
+        );
+      }
       throw new Error(
         `Backend trả dữ liệu không phải JSON (HTTP ${response.status}).`
       );
@@ -51,6 +56,14 @@ async function sendRequest(path = "", options = {}) {
         data?.detail ||
           data?.message ||
           "Tài khoản không có quyền bác sĩ hoặc chưa được liên kết hồ sơ."
+      );
+    }
+
+    if (response.status === 409) {
+      throw new Error(
+        data?.detail ||
+          data?.message ||
+          "Lịch hẹn chưa đủ điều kiện thực hiện. Tải lại danh sách và kiểm tra trạng thái thanh toán."
       );
     }
 

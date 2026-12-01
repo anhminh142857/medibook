@@ -80,62 +80,56 @@ export default function Navbar() {
   const roles = Array.isArray(user?.roles) ? user.roles : [];
 
   const isAdmin = roles.includes("ROLE_ADMIN");
-  const isDoctor = roles.includes("ROLE_DOCTOR");
-
-  const isPatientOnly =
-    roles.includes("ROLE_PATIENT") && !isAdmin && !isDoctor;
+  const isDoctor = !isAdmin && roles.includes("ROLE_DOCTOR");
+  const isPatient = !isAdmin && !isDoctor && roles.includes("ROLE_PATIENT");
 
   const roleLabel = isAdmin
     ? "Quản trị viên"
     : isDoctor
       ? "Bác sĩ"
-      : isPatientOnly
+      : isPatient
         ? "Bệnh nhân"
         : "";
+  const roleKey = isAdmin
+    ? "admin"
+    : isDoctor
+      ? "doctor"
+      : isPatient
+        ? "patient"
+        : "";
 
-  const links = [
+  const publicLinks = [
     { to: "/", label: "Trang chủ", end: true },
     { to: "/specialties", label: "Chuyên khoa" },
     { to: "/doctors", label: "Bác sĩ" },
   ];
 
-  if (!user || isPatientOnly) {
-    links.push({
-      to: "/booking",
-      label: "Đặt lịch",
-    });
-  }
+  const links = !user
+    ? publicLinks
+    : isAdmin
+      ? [
+          { to: "/admin", label: "Tổng quan", end: true },
+          { to: "/admin/doctors", label: "Quản lý bác sĩ" },
+          { to: "/admin/specialties", label: "Quản lý chuyên khoa" },
+          { to: "/admin/appointment-slots", label: "Quản lý khung giờ" },
+        ]
+      : isDoctor
+        ? [
+            { to: "/doctor", label: "Tổng quan", end: true },
+            { to: "/doctor/appointments", label: "Lịch khám" },
+          ]
+        : isPatient
+          ? [
+              ...publicLinks,
+              { to: "/my-appointments", label: "Lịch hẹn của tôi" },
+            ]
+          : publicLinks;
 
-  if (isPatientOnly) {
-    links.push({
-      to: "/my-appointments",
-      label: "Lịch hẹn của tôi",
-    });
-  }
-
-  if (isDoctor) {
-    links.push({
-      to: "/doctor/appointments",
-      label: "Lịch khám của tôi",
-    });
-  }
-
-  if (isAdmin) {
-    links.push(
-      {
-        to: "/admin/specialties",
-        label: "Quản lý chuyên khoa",
-      },
-      {
-        to: "/admin/doctors",
-        label: "Quản lý bác sĩ",
-      },
-      {
-        to: "/admin/appointment-slots",
-        label: "Quản lý khung giờ",
-      }
-    );
-  }
+  const logoPath = isAdmin
+    ? "/admin"
+    : isDoctor
+      ? "/doctor"
+      : "/";
 
   return (
     <nav
@@ -143,7 +137,7 @@ export default function Navbar() {
       aria-label="Điều hướng chính"
     >
       <div className="container">
-        <NavLink className="navbar-brand" to="/">
+        <NavLink className="navbar-brand" to={logoPath}>
           MediBook
         </NavLink>
 
@@ -187,15 +181,26 @@ export default function Navbar() {
                 </div>
 
                 {roleLabel && (
-                  <div className="small opacity-75">
-                    {roleLabel}
+                  <div className="mt-1">
+                    <span className={`role-marker role-marker-${roleKey}`}>
+                      {roleLabel}
+                    </span>
                   </div>
                 )}
               </div>
 
+              {isPatient && (
+                <NavLink
+                  to="/profile"
+                  className="btn btn-outline-light profile-menu-link"
+                >
+                  Hồ sơ của tôi
+                </NavLink>
+              )}
+
               <button
                 type="button"
-                className="btn btn-outline-light btn-sm"
+                className="btn btn-outline-light logout-button"
                 onClick={handleLogout}
               >
                 Đăng xuất

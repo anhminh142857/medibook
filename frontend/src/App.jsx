@@ -4,6 +4,7 @@ import {
   Route,
   Link,
 } from "react-router-dom";
+import { useEffect, useState } from "react";
 
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -15,11 +16,14 @@ import Doctors from "./pages/Doctors";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyAppointments from "./pages/MyAppointments";
+import Profile from "./pages/Profile";
 import VnpayReturn from "./pages/VnpayReturn";
 import Booking from "./pages/Booking";
 import AdminSpecialties from "./pages/AdminSpecialties";
 import AdminDoctors from "./pages/AdminDoctors";
 import AdminAppointmentSlots from "./pages/AdminAppointmentSlots";
+import AdminDashboard from "./pages/AdminDashboard";
+import DoctorDashboard from "./pages/DoctorDashboard";
 import DoctorAppointments from "./pages/DoctorAppointments";
 
 import "./index.css";
@@ -45,24 +49,111 @@ function NotFound() {
   );
 }
 
-function App() {
-  return (
-    <BrowserRouter>
-      <div className="app-layout">
-        <Navbar />
+function readThemeRole() {
+  const token = localStorage.getItem("token");
+  const savedUser = localStorage.getItem("user");
 
-        <div className="app-content">
-          <Routes>
-            <Route path="/" element={<Home />} />
+  if (
+    !token ||
+    token.trim() === "" ||
+    token === "null" ||
+    token === "undefined" ||
+    !savedUser
+  ) {
+    return "public";
+  }
+
+  try {
+    const user = JSON.parse(savedUser);
+    const roles = Array.isArray(user?.roles) ? user.roles : [];
+
+    if (roles.includes("ROLE_ADMIN")) return "admin";
+    if (roles.includes("ROLE_DOCTOR")) return "doctor";
+    if (roles.includes("ROLE_PATIENT")) return "patient";
+  } catch {
+    return "public";
+  }
+
+  return "public";
+}
+
+function AppLayout() {
+  const [themeRole, setThemeRole] = useState(readThemeRole);
+
+  useEffect(() => {
+    function synchronizeTheme() {
+      setThemeRole(readThemeRole());
+    }
+
+    window.addEventListener("auth-changed", synchronizeTheme);
+    window.addEventListener("storage", synchronizeTheme);
+    window.addEventListener("focus", synchronizeTheme);
+
+    return () => {
+      window.removeEventListener("auth-changed", synchronizeTheme);
+      window.removeEventListener("storage", synchronizeTheme);
+      window.removeEventListener("focus", synchronizeTheme);
+    };
+  }, []);
+
+  return (
+    <div className={`app-layout app-theme-${themeRole}`}>
+      <Navbar />
+
+      <div className="app-content">
+        <Routes>
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute
+                  allowAnonymous
+                  blockedRoles={["ROLE_ADMIN", "ROLE_DOCTOR"]}
+                >
+                  <Home />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
               path="/specialties"
-              element={<Specialties />}
+              element={
+                <ProtectedRoute
+                  allowAnonymous
+                  blockedRoles={["ROLE_ADMIN", "ROLE_DOCTOR"]}
+                >
+                  <Specialties />
+                </ProtectedRoute>
+              }
             />
 
             <Route
               path="/doctors"
-              element={<Doctors />}
+              element={
+                <ProtectedRoute
+                  allowAnonymous
+                  blockedRoles={["ROLE_ADMIN", "ROLE_DOCTOR"]}
+                >
+                  <Doctors />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute allowedRoles={["ROLE_ADMIN"]}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/doctor"
+              element={
+                <ProtectedRoute allowedRoles={["ROLE_DOCTOR"]}>
+                  <DoctorDashboard />
+                </ProtectedRoute>
+              }
             />
 
             <Route
@@ -95,6 +186,18 @@ function App() {
                   patientOnly
                 >
                   <MyAppointments />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute
+                  allowedRoles={["ROLE_PATIENT"]}
+                  patientOnly
+                >
+                  <Profile />
                 </ProtectedRoute>
               }
             />
@@ -148,15 +251,22 @@ function App() {
             />
 
             <Route path="*" element={<NotFound />} />
-          </Routes>
-        </div>
-
-        <footer className="app-footer">
-          MediBook — Hệ thống đặt lịch khám bệnh
-        </footer>
-
-        <AiAssistant />
+        </Routes>
       </div>
+
+      <footer className="app-footer">
+        MediBook — Hệ thống đặt lịch khám bệnh
+      </footer>
+
+      <AiAssistant />
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppLayout />
     </BrowserRouter>
   );
 }

@@ -59,6 +59,9 @@ class SepayWebhookServiceTest {
     @Mock
     private SepayWebhookEventRepository eventRepository;
 
+    @Mock
+    private AppointmentService appointmentService;
+
     @Captor
     private ArgumentCaptor<SepayWebhookEvent> eventCaptor;
 
@@ -74,7 +77,8 @@ class SepayWebhookServiceTest {
                 paymentRepository,
                 eventRepository,
                 "1234567890",
-                "ACB"
+                "ACB",
+                appointmentService
         );
 
         now = LocalDateTime.now(ZONE).truncatedTo(ChronoUnit.SECONDS);
@@ -186,7 +190,7 @@ class SepayWebhookServiceTest {
     }
 
     @Test
-    void expiredPaymentWithOtherwiseValidTransferRequiresLatePaymentReview() {
+    void lateSuccessAfterExpiryIsRecordedAsSuccessful() {
         stubFreshProcessing();
         payment.setCreatedAt(now.minusHours(2));
         payment.setExpiresAt(now.minusHours(1));
@@ -198,13 +202,14 @@ class SepayWebhookServiceTest {
                 now.minusMinutes(90)
         ));
 
-        assertEquals(PaymentStatus.PENDING, payment.getStatus());
-        assertNull(payment.getPaidAt());
-        assertTrue(payment.isRequiresReview());
-        assertTrue(payment.getReviewReason().startsWith(
-                "PAYMENT_EXPIRED_OR_DELIVERY_LATE"
-        ));
-        assertEvent("REVIEW", "PAYMENT_EXPIRED_OR_DELIVERY_LATE");
+        assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+        assertEquals(
+                now.minusMinutes(90).truncatedTo(ChronoUnit.SECONDS),
+                payment.getPaidAt()
+        );
+        assertFalse(payment.isRequiresReview());
+        assertNull(payment.getReviewReason());
+        assertEvent("SUCCESS", "PAYMENT_COMPLETED");
     }
 
     @Test

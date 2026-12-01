@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 function readCurrentUser() {
@@ -32,15 +33,61 @@ function readCurrentUser() {
   }
 }
 
+function getDefaultPath(roles) {
+  if (roles.includes("ROLE_ADMIN")) {
+    return "/admin";
+  }
+
+  if (roles.includes("ROLE_DOCTOR")) {
+    return "/doctor";
+  }
+
+  if (roles.includes("ROLE_PATIENT")) {
+    return "/my-appointments";
+  }
+
+  return "/";
+}
+
 export default function ProtectedRoute({
   children,
   allowedRoles = [],
   patientOnly = false,
+  allowAnonymous = false,
+  blockedRoles = [],
 }) {
   const location = useLocation();
-  const user = readCurrentUser();
+  const [user, setUser] = useState(readCurrentUser);
+
+  useEffect(() => {
+    function synchronizeUser() {
+      setUser(readCurrentUser());
+    }
+
+    function handleStorage(event) {
+      if (
+        event.key === "token" ||
+        event.key === "user" ||
+        event.key === null
+      ) {
+        synchronizeUser();
+      }
+    }
+
+    window.addEventListener("auth-changed", synchronizeUser);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("auth-changed", synchronizeUser);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
 
   if (!user) {
+    if (allowAnonymous) {
+      return children;
+    }
+
     return (
       <Navigate
         to="/login"
@@ -56,19 +103,14 @@ export default function ProtectedRoute({
   const isAdmin = roles.includes("ROLE_ADMIN");
   const isDoctor = roles.includes("ROLE_DOCTOR");
   const isPatient = roles.includes("ROLE_PATIENT");
+  const defaultPath = getDefaultPath(roles);
 
-  if (patientOnly) {
-    if (isAdmin) {
-      return <Navigate to="/admin/specialties" replace />;
-    }
+  if (roles.some((role) => blockedRoles.includes(role))) {
+    return <Navigate to={defaultPath} replace />;
+  }
 
-    if (isDoctor) {
-      return <Navigate to="/doctor/appointments" replace />;
-    }
-
-    if (!isPatient) {
-      return <Navigate to="/" replace />;
-    }
+  if (patientOnly && (!isPatient || isAdmin || isDoctor)) {
+    return <Navigate to={defaultPath} replace />;
   }
 
   const hasAllowedRole =
@@ -76,7 +118,7 @@ export default function ProtectedRoute({
     roles.some((role) => allowedRoles.includes(role));
 
   if (!hasAllowedRole) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={defaultPath} replace />;
   }
 
   return children;

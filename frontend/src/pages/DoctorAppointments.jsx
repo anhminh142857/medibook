@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import {
   completeDoctorAppointment,
@@ -18,7 +18,25 @@ const STATUS_COLORS = {
   PENDING: "bg-warning text-dark",
   CONFIRMED: "bg-primary",
   COMPLETED: "bg-success",
-  CANCELLED: "bg-secondary",
+  CANCELLED: "bg-danger",
+};
+
+const PAYMENT_LABELS = {
+  SUCCESS: "Đã đặt cọc",
+  PENDING: "Đang chờ",
+  FAILED: "Chưa thanh toán",
+  NONE: "Chưa thanh toán",
+  REQUIRES_REVIEW: "Cần kiểm tra",
+  NOT_ELIGIBLE: "Cần kiểm tra",
+};
+
+const PAYMENT_COLORS = {
+  SUCCESS: "bg-success",
+  PENDING: "bg-warning text-dark",
+  FAILED: "bg-secondary",
+  NONE: "bg-secondary",
+  REQUIRES_REVIEW: "bg-danger",
+  NOT_ELIGIBLE: "bg-danger",
 };
 
 function normalizeAppointment(appointment) {
@@ -57,10 +75,88 @@ function hasEnded(appointment, now) {
   return Number.isFinite(end) && now >= end;
 }
 
+function getLocalDateValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function compareAppointmentOrder(first, second, today) {
+  const firstDate = first.slotDate || "";
+  const secondDate = second.slotDate || "";
+
+  if (!firstDate || !secondDate) {
+    if (!firstDate && secondDate) return 1;
+    if (firstDate && !secondDate) return -1;
+    return Number(second.id || 0) - Number(first.id || 0);
+  }
+
+  const firstCurrentOrFuture = firstDate >= today;
+  const secondCurrentOrFuture = secondDate >= today;
+  if (firstCurrentOrFuture !== secondCurrentOrFuture) {
+    return firstCurrentOrFuture ? -1 : 1;
+  }
+
+  const firstDateTime = `${firstDate}T${first.startTime || "00:00"}`;
+  const secondDateTime = `${secondDate}T${second.startTime || "00:00"}`;
+  const chronologicalOrder = firstDateTime.localeCompare(secondDateTime);
+  const ordered = firstCurrentOrFuture
+    ? chronologicalOrder
+    : -chronologicalOrder;
+
+  return ordered || Number(second.id || 0) - Number(first.id || 0);
+}
+
+function formatVnd(value) {
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency: "VND",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function getProviderLabel(provider) {
+  if (provider === "SEPAY") return "SePay";
+  if (provider === "VNPAY") return "VNPay";
+  return provider || "";
+}
+
+function PaymentBadge({ appointment }) {
+  const status = appointment.paymentStatus || "NONE";
+  const details = [];
+
+  if (appointment.paymentProvider) {
+    details.push(getProviderLabel(appointment.paymentProvider));
+  }
+  if (
+    typeof appointment.paidAmount === "number" &&
+    Number.isFinite(appointment.paidAmount)
+  ) {
+    details.push(`Tiền cọc: ${formatVnd(appointment.paidAmount)}`);
+  }
+
+  return (
+    <div className="doctor-payment-display">
+      <span
+        className={`badge status-badge ${
+          PAYMENT_COLORS[status] || "bg-secondary"
+        }`}
+      >
+        {PAYMENT_LABELS[status] || "Chưa thanh toán"}
+      </span>
+      {details.length > 0 && (
+        <small className="text-muted">{details.join(" · ")}</small>
+      )}
+    </div>
+  );
+}
+
 export default function DoctorAppointments() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterStatus = searchParams.get("status") || "";
   const [appointments, setAppointments] = useState([]);
   const [filterDate, setFilterDate] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
@@ -148,7 +244,7 @@ export default function DoctorAppointments() {
 
       setAppointments((previous) =>
         previous.map((item) =>
-          item.id === updated.id ? updated : item
+          item.id === updated.id ? { ...item, ...updated } : item
         )
       );
 
@@ -164,12 +260,17 @@ export default function DoctorAppointments() {
     }
   }
 
-  const filteredAppointments = appointments.filter((appointment) => {
-    return (
-      (!filterDate || appointment.slotDate === filterDate) &&
-      (!filterStatus || appointment.status === filterStatus)
+  const todayValue = getLocalDateValue(new Date(now));
+  const filteredAppointments = appointments
+    .filter((appointment) => {
+      return (
+        (!filterDate || appointment.slotDate === filterDate) &&
+        (!filterStatus || appointment.status === filterStatus)
+      );
+    })
+    .sort((first, second) =>
+      compareAppointmentOrder(first, second, todayValue)
     );
-  });
 
   const hasFilters = Boolean(filterDate || filterStatus);
 
@@ -179,6 +280,12 @@ export default function DoctorAppointments() {
 
   const confirmedCount = appointments.filter(
     (appointment) => appointment.status === "CONFIRMED"
+  ).length;
+  const completedCount = appointments.filter(
+    (appointment) => appointment.status === "COMPLETED"
+  ).length;
+  const cancelledCount = appointments.filter(
+    (appointment) => appointment.status === "CANCELLED"
   ).length;
 
   const missingScheduleData = appointments.some(
@@ -190,9 +297,21 @@ export default function DoctorAppointments() {
 
   const busy = busyId !== null;
 
+  function updateStatusFilter(status) {
+    const nextParams = new URLSearchParams(searchParams);
+
+    if (status) {
+      nextParams.set("status", status);
+    } else {
+      nextParams.delete("status");
+    }
+
+    setSearchParams(nextParams, { replace: true });
+  }
+
   return (
-    <main className="container py-5">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <main className="container py-5 doctor-appointments-page">
+      <div className="page-heading mb-4">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Lịch khám của tôi
@@ -203,23 +322,17 @@ export default function DoctorAppointments() {
           </p>
         </div>
 
-        <div className="d-flex gap-2">
-          <button
-            type="button"
-            className="btn btn-outline-primary"
-            disabled={loading || busy}
-            onClick={() => {
-              setSuccess("");
-              setReloadKey((value) => value + 1);
-            }}
-          >
-            Tải lại
-          </button>
-
-          <Link to="/" className="btn btn-outline-secondary">
-            Về trang chủ
-          </Link>
-        </div>
+        <button
+          type="button"
+          className="btn btn-outline-primary"
+          disabled={loading || busy}
+          onClick={() => {
+            setSuccess("");
+            setReloadKey((value) => value + 1);
+          }}
+        >
+          Tải lại
+        </button>
       </div>
 
       {error && (
@@ -244,6 +357,29 @@ export default function DoctorAppointments() {
 
       <div className="card shadow-sm">
         <div className="card-body">
+          <div className="appointment-status-tabs mb-4" aria-label="Lọc nhanh theo trạng thái">
+            {[
+              ["", "Tất cả", appointments.length],
+              ["PENDING", STATUS_LABELS.PENDING, pendingCount],
+              ["CONFIRMED", STATUS_LABELS.CONFIRMED, confirmedCount],
+              ["COMPLETED", STATUS_LABELS.COMPLETED, completedCount],
+              ["CANCELLED", STATUS_LABELS.CANCELLED, cancelledCount],
+            ].map(([status, label, count]) => (
+              <button
+                type="button"
+                key={status || "all"}
+                className={`appointment-status-tab ${
+                  filterStatus === status ? "active" : ""
+                }`}
+                aria-pressed={filterStatus === status}
+                onClick={() => updateStatusFilter(status)}
+              >
+                {label}
+                <span>{count}</span>
+              </button>
+            ))}
+          </div>
+
           <div className="row g-3 align-items-end mb-4">
             <div className="col-12 col-md-4">
               <label htmlFor="doctor-filter-date" className="form-label">
@@ -271,7 +407,7 @@ export default function DoctorAppointments() {
                 id="doctor-filter-status"
                 className="form-select"
                 value={filterStatus}
-                onChange={(event) => setFilterStatus(event.target.value)}
+                onChange={(event) => updateStatusFilter(event.target.value)}
               >
                 <option value="">Tất cả trạng thái</option>
 
@@ -289,7 +425,7 @@ export default function DoctorAppointments() {
                 className="btn btn-outline-secondary w-100"
                 onClick={() => {
                   setFilterDate("");
-                  setFilterStatus("");
+                  updateStatusFilter("");
                 }}
               >
                 Xóa bộ lọc
@@ -342,7 +478,7 @@ export default function DoctorAppointments() {
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="table table-hover align-middle">
+                  <table className="table table-hover align-middle doctor-appointment-table">
                     <thead>
                       <tr>
                         <th scope="col">Mã lịch</th>
@@ -350,6 +486,7 @@ export default function DoctorAppointments() {
                         <th scope="col">Ngày khám</th>
                         <th scope="col">Giờ khám</th>
                         <th scope="col">Trạng thái</th>
+                        <th scope="col">Thanh toán</th>
                         <th scope="col">Thao tác</th>
                       </tr>
                     </thead>
@@ -357,30 +494,32 @@ export default function DoctorAppointments() {
                     <tbody>
                       {filteredAppointments.map((appointment) => {
                         const canComplete = hasEnded(appointment, now);
+                        const paymentIsSuccessful =
+                          appointment.paymentStatus === "SUCCESS";
                         const isProcessing = busyId === appointment.id;
 
                         return (
-                          <tr key={appointment.id}>
-                            <td>#{appointment.id}</td>
+                          <tr key={appointment.id} className="doctor-appointment-record">
+                            <td data-label="Mã lịch">#{appointment.id}</td>
 
-                            <td className="fw-semibold">
+                            <td data-label="Bệnh nhân" className="fw-semibold">
                               {appointment.patientName ||
                                 `Bệnh nhân #${appointment.patientId}`}
                             </td>
 
-                            <td className="text-nowrap">
+                            <td data-label="Ngày khám" className="text-nowrap">
                               {formatDate(appointment.slotDate)}
                             </td>
 
-                            <td className="text-nowrap">
+                            <td data-label="Giờ khám" className="text-nowrap">
                               {formatTime(appointment.startTime)}
                               {" – "}
                               {formatTime(appointment.endTime)}
                             </td>
 
-                            <td>
+                            <td data-label="Trạng thái">
                               <span
-                                className={`badge ${
+                                className={`badge status-badge ${
                                   STATUS_COLORS[appointment.status] ||
                                   "bg-secondary"
                                 }`}
@@ -390,27 +529,43 @@ export default function DoctorAppointments() {
                               </span>
                             </td>
 
-                            <td>
+                            <td data-label="Thanh toán">
+                              <PaymentBadge appointment={appointment} />
+                            </td>
+
+                            <td data-label="Thao tác">
                               {appointment.status === "PENDING" && (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-primary"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    handleAction(appointment, "confirm")
-                                  }
-                                >
-                                  {isProcessing
-                                    ? "Đang xử lý..."
-                                    : "Xác nhận"}
-                                </button>
+                                <div>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary appointment-action-button"
+                                    disabled={busy || !paymentIsSuccessful}
+                                    onClick={() =>
+                                      handleAction(appointment, "confirm")
+                                    }
+                                  >
+                                    {isProcessing
+                                      ? "Đang xử lý..."
+                                      : "Xác nhận"}
+                                  </button>
+                                  {!paymentIsSuccessful && (
+                                    <div className="small text-muted mt-1">
+                                      {[
+                                        "REQUIRES_REVIEW",
+                                        "NOT_ELIGIBLE",
+                                      ].includes(appointment.paymentStatus)
+                                        ? "Giao dịch cần phòng khám kiểm tra."
+                                        : "Chờ bệnh nhân đặt cọc."}
+                                    </div>
+                                  )}
+                                </div>
                               )}
 
                               {appointment.status === "CONFIRMED" && (
                                 <div>
                                   <button
                                     type="button"
-                                    className="btn btn-sm btn-success"
+                                    className="btn btn-success appointment-action-button"
                                     disabled={busy || !canComplete}
                                     onClick={() =>
                                       handleAction(appointment, "complete")

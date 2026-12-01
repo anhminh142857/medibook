@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getDoctors } from "../api/doctorApi";
 import {
@@ -35,6 +35,16 @@ function formatTime(value) {
   return value ? value.slice(0, 5) : "—";
 }
 
+function getSlotStatusLabel(status) {
+  const labels = {
+    AVAILABLE: "Còn trống",
+    BOOKED: "Đã đặt",
+    CANCELLED: "Đã hủy",
+  };
+
+  return labels[status] || status || "Không xác định";
+}
+
 function sortSlots(slots) {
   return [...slots].sort((a, b) => {
     const first = `${a.slotDate}T${a.startTime}`;
@@ -49,15 +59,15 @@ function sortSlots(slots) {
 }
 
 function StatusBadge({ status }) {
-  const isAvailable = status === "AVAILABLE";
+  const classes = {
+    AVAILABLE: "bg-success",
+    BOOKED: "bg-primary",
+    CANCELLED: "bg-danger",
+  };
 
   return (
-    <span
-      className={`badge ${
-        isAvailable ? "bg-success" : "bg-secondary"
-      }`}
-    >
-      {isAvailable ? "Còn trống" : status || "Không xác định"}
+    <span className={`badge status-badge ${classes[status] || "bg-secondary"}`}>
+      {getSlotStatusLabel(status)}
     </span>
   );
 }
@@ -70,43 +80,52 @@ export default function AdminAppointmentSlots() {
   const [filterDoctorId, setFilterDoctorId] = useState("");
   const [filterDate, setFilterDate] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const loadData = useCallback(async (signal) => {
+    setLoading(true);
+    setLoadError("");
+
+    try {
+      const [doctorData, slotData] = await Promise.all([
+        getDoctors(signal),
+        getAppointmentSlots(signal),
+      ]);
+
+      if (!signal.aborted) {
+        setDoctors(doctorData);
+        setSlots(sortSlots(slotData));
+      }
+    } catch (err) {
+      if (!signal.aborted) {
+        setLoadError(
+          err.message || "Không tải được dữ liệu khung giờ."
+        );
+      }
+    } finally {
+      if (!signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadData() {
-      try {
-        const [doctorData, slotData] = await Promise.all([
-          getDoctors(controller.signal),
-          getAppointmentSlots(controller.signal),
-        ]);
-
-        if (!controller.signal.aborted) {
-          setDoctors(doctorData);
-          setSlots(sortSlots(slotData));
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err.message || "Không tải được dữ liệu khung giờ."
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadData();
-
+    loadData(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [loadData, reloadKey]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterDoctorId, filterDate, filterStatus]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -214,10 +233,27 @@ export default function AdminAppointmentSlots() {
       (!filterStatus || slot.status === filterStatus)
     );
   });
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(filteredSlots.length / pageSize));
+  const visibleSlots = filteredSlots.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const firstVisibleSlot = filteredSlots.length
+    ? (currentPage - 1) * pageSize + 1
+    : 0;
+  const lastVisibleSlot = Math.min(
+    currentPage * pageSize,
+    filteredSlots.length
+  );
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, pageCount));
+  }, [pageCount]);
 
   return (
-    <main className="container py-5">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <main className="container py-5 admin-management-page">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý khung giờ
@@ -228,14 +264,28 @@ export default function AdminAppointmentSlots() {
           </p>
         </div>
 
-        <Link to="/" className="btn btn-outline-secondary">
-          Về trang chủ
-        </Link>
+        <a href="#slot-doctor" className="btn btn-primary">
+          Tạo khung giờ
+        </a>
       </div>
 
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}
+        </div>
+      )}
+
+      {loadError && (
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{loadError}</p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            disabled={loading}
+            onClick={() => setReloadKey((value) => value + 1)}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -246,8 +296,8 @@ export default function AdminAppointmentSlots() {
       )}
 
       {loading ? (
-        <p className="text-muted">Đang tải dữ liệu...</p>
-      ) : (
+        <p className="text-muted" role="status">Đang tải dữ liệu...</p>
+      ) : loadError ? null : (
         <div className="row g-4">
           <div className="col-12 col-lg-4">
             <div className="card shadow-sm">
@@ -456,9 +506,7 @@ export default function AdminAppointmentSlots() {
 
                       {statuses.map((status) => (
                         <option key={status} value={status}>
-                          {status === "AVAILABLE"
-                            ? "Còn trống"
-                            : status}
+                          {getSlotStatusLabel(status)}
                         </option>
                       ))}
                     </select>
@@ -467,8 +515,8 @@ export default function AdminAppointmentSlots() {
 
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <span className="small text-muted">
-                    Hiển thị {filteredSlots.length}/{slots.length}
-                    {" "}khung giờ
+                    Hiển thị {firstVisibleSlot}–{lastVisibleSlot} / {filteredSlots.length}
+                    {" "}khung giờ (tổng {slots.length})
                   </span>
 
                   <button
@@ -480,9 +528,15 @@ export default function AdminAppointmentSlots() {
                   </button>
                 </div>
 
-                {filteredSlots.length === 0 ? (
+                {slots.length === 0 ? (
                   <p className="text-muted mb-0">
-                    Không có khung giờ phù hợp.
+                    Chưa có khung giờ nào. Hãy tạo khung giờ bằng biểu mẫu
+                    bên trái.
+                  </p>
+                ) : filteredSlots.length === 0 ? (
+                  <p className="text-muted mb-0">
+                    Không có khung giờ phù hợp với bộ lọc. Hãy đổi hoặc xóa
+                    bộ lọc.
                   </p>
                 ) : (
                   <div className="table-responsive">
@@ -498,7 +552,7 @@ export default function AdminAppointmentSlots() {
                       </thead>
 
                       <tbody>
-                        {filteredSlots.map((slot) => (
+                        {visibleSlots.map((slot) => (
                           <tr key={slot.id}>
                             <td>{slot.id}</td>
                             <td className="fw-semibold">
@@ -520,6 +574,37 @@ export default function AdminAppointmentSlots() {
                       </tbody>
                     </table>
                   </div>
+                )}
+
+                {filteredSlots.length > 0 && (
+                  <nav
+                    className="d-flex justify-content-between align-items-center gap-3 mt-3"
+                    aria-label="Phân trang khung giờ"
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary slot-pagination-button"
+                      disabled={currentPage === 1}
+                      onClick={() =>
+                        setCurrentPage((page) => Math.max(1, page - 1))
+                      }
+                    >
+                      Trang trước
+                    </button>
+                    <span className="small text-muted" aria-live="polite">
+                      Trang {currentPage} / {pageCount}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary slot-pagination-button"
+                      disabled={currentPage === pageCount}
+                      onClick={() =>
+                        setCurrentPage((page) => Math.min(pageCount, page + 1))
+                      }
+                    >
+                      Trang sau
+                    </button>
+                  </nav>
                 )}
               </div>
             </div>

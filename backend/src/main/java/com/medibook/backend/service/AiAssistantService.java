@@ -1,6 +1,11 @@
 package com.medibook.backend.service;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +77,14 @@ public class AiAssistantService {
             16. Thanh toán online đang được phát triển, chưa sử dụng để thu tiền.
             """;
 
+    private static final long MODEL_TIMEOUT_SECONDS = 110;
+    private static final Pattern BEARER_CREDENTIAL =
+            Pattern.compile("(?i)\\bBearer\\s+[^\\s,;]+");
+    private static final Pattern NAMED_CREDENTIAL =
+            Pattern.compile(
+                    "(?i)(api[_ -]?key|access[_ -]?token|token|password|secret|authorization)(\\s*[:=]\\s*)[^\\s,;]+"
+            );
+
     private final ObjectProvider<ChatClient.Builder> builderProvider;
     private final boolean enabled;
     private final Semaphore requestSlot = new Semaphore(1);
@@ -86,9 +99,10 @@ public class AiAssistantService {
 
     public String answer(String message) {
         if (!enabled) {
+            log.warn("AI assistant is disabled; check app.ai.enabled.");
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
-                    "Trợ lý AI đang tắt. Vui lòng thử lại sau."
+                    "Trợ lý hiện chưa khả dụng. Vui lòng thử lại sau."
             );
         }
 
@@ -99,25 +113,71 @@ public class AiAssistantService {
             );
         }
 
+        boolean releaseAfterCall = false;
         try {
             ChatClient.Builder builder = builderProvider.getIfAvailable();
 
             if (builder == null) {
+                log.warn(
+                        "AI ChatClient.Builder is unavailable; check the Spring AI Ollama configuration."
+                );
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
-                        "Chưa cấu hình mô hình AI."
+                        "Trợ lý hiện chưa khả dụng. Vui lòng thử lại sau."
                 );
             }
 
-            String response = builder
-                    .build()
-                    .prompt()
-                    .system(SYSTEM_PROMPT)
-                    .user(message.trim())
-                    .call()
-                    .content();
+            CompletableFuture<String> responseFuture =
+                    CompletableFuture.supplyAsync(() -> builder
+                            .build()
+                            .prompt()
+                            .system(SYSTEM_PROMPT)
+                            .user(message.trim())
+                            .call()
+                            .content());
+            releaseAfterCall = true;
+            responseFuture.whenComplete(
+                    (response, failure) -> requestSlot.release()
+            );
+
+            String response;
+            try {
+                response = responseFuture.get(
+                        MODEL_TIMEOUT_SECONDS,
+                        TimeUnit.SECONDS
+                );
+            } catch (TimeoutException exception) {
+                log.warn(
+                        "AI provider exceeded the {} second response limit.",
+                        MODEL_TIMEOUT_SECONDS
+                );
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Trợ lý phản hồi quá lâu. Vui lòng thử lại sau."
+                );
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                log.warn("Waiting for the AI provider was interrupted.");
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Không thể hoàn tất câu trả lời. Vui lòng thử lại sau."
+                );
+            } catch (ExecutionException exception) {
+                Throwable cause = exception.getCause() == null
+                        ? exception
+                        : exception.getCause();
+                log.warn(
+                        "AI provider request failed: {}",
+                        safeFailureDetails(cause)
+                );
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Trợ lý gặp sự cố khi xử lý. Vui lòng thử lại sau."
+                );
+            }
 
             if (response == null || response.isBlank()) {
+                log.warn("AI provider returned an empty response.");
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Trợ lý chưa tạo được câu trả lời. Vui lòng thử lại."
@@ -128,16 +188,47 @@ public class AiAssistantService {
         } catch (ResponseStatusException exception) {
             throw exception;
         } catch (RuntimeException exception) {
-            // Ghi chi tiết lỗi kỹ thuật nhưng không ghi nội dung câu hỏi.
-            log.warn("Không gọi được mô hình AI. Chi tiết lỗi:", exception);
+            log.warn(
+                    "AI assistant could not initialize the provider call: {}",
+                    safeFailureDetails(exception)
+            );
 
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
-                    "Không kết nối được trợ lý AI. "
-                            + "Vui lòng kiểm tra Ollama hoặc thử lại sau."
+                    "Trợ lý hiện chưa khả dụng. Vui lòng thử lại sau."
             );
         } finally {
-            requestSlot.release();
+            if (!releaseAfterCall) {
+                requestSlot.release();
+            }
         }
+    }
+
+    private String safeFailureDetails(Throwable exception) {
+        Throwable rootCause = exception;
+        while (
+                rootCause.getCause() != null
+                        && rootCause.getCause() != rootCause
+        ) {
+            rootCause = rootCause.getCause();
+        }
+
+        String message = rootCause.getMessage();
+        if (message == null || message.isBlank()) {
+            return rootCause.getClass().getSimpleName();
+        }
+
+        String sanitized = BEARER_CREDENTIAL
+                .matcher(message)
+                .replaceAll("Bearer [REDACTED]");
+        sanitized = NAMED_CREDENTIAL
+                .matcher(sanitized)
+                .replaceAll("$1$2[REDACTED]");
+
+        if (sanitized.length() > 500) {
+            sanitized = sanitized.substring(0, 500);
+        }
+
+        return rootCause.getClass().getSimpleName() + ": " + sanitized;
     }
 }

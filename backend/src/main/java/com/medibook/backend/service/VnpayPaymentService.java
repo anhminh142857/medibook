@@ -76,10 +76,10 @@ public class VnpayPaymentService {
             );
         }
 
-        if (!"PENDING".equals(appointment.getStatus())) {
+        if (!"PENDING_PAYMENT".equals(appointment.getStatus())) {
             throw error(
                     HttpStatus.CONFLICT,
-                    "Chi tao thanh toan cho lich dang cho xac nhan."
+                    "Chi tao thanh toan cho lich dang cho thanh toan."
             );
         }
 
@@ -160,8 +160,7 @@ public class VnpayPaymentService {
             return toResponse(existing);
         }
 
-        LocalDateTime expiresAt =
-                now.plusMinutes(properties.getExpireMinutes());
+        LocalDateTime expiresAt = now.plusMinutes(15);
 
         if (expiresAt.isAfter(appointmentStart)) {
             expiresAt = appointmentStart;

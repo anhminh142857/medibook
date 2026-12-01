@@ -136,6 +136,11 @@ public class SecurityConfig {
                                 "/api/doctor/**"
                         ).hasRole("DOCTOR")
 
+                        // Benh nhan cap nhat ho so cua chinh minh.
+                        .requestMatchers(
+                                "/api/patients/**"
+                        ).hasRole("PATIENT")
+
                         // Benh nhan xem lich hen cua minh.
                         .requestMatchers(
                                 HttpMethod.GET,

@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   cancelAppointment,
@@ -15,15 +15,17 @@ import { getSepayPaymentsForAppointment } from "../api/sepayPaymentApi";
 import SepayPaymentPanel from "../components/SepayPaymentPanel";
 
 const STATUS_LABELS = {
-  PENDING: "Chờ xử lý",
+  PENDING: "Chờ xác nhận",
+  PENDING_PAYMENT: "Chờ thanh toán",
   CANCELLED: "Đã hủy",
   CONFIRMED: "Đã xác nhận",
-  COMPLETED: "Đã khám",
+  COMPLETED: "Đã hoàn thành",
 };
 
 const STATUS_CLASSES = {
   PENDING: "bg-warning text-dark",
-  CANCELLED: "bg-secondary",
+  PENDING_PAYMENT: "bg-warning text-dark",
+  CANCELLED: "bg-danger",
   CONFIRMED: "bg-primary",
   COMPLETED: "bg-success",
 };
@@ -57,7 +59,109 @@ function canCancel(appointment, payments) {
   return Number.isFinite(start.getTime()) && start.getTime() > Date.now();
 }
 
+function isUpcomingAppointment(appointment, now) {
+  if (["CANCELLED", "COMPLETED"].includes(appointment.status)) {
+    return false;
+  }
+
+  if (!appointment.slotDate || !appointment.startTime) {
+    return false;
+  }
+
+  const start = new Date(
+    `${appointment.slotDate}T${appointment.startTime}`
+  ).getTime();
+
+  return Number.isFinite(start) && start > now;
+}
+
+function getPaymentDisplay(summary) {
+  const [firstPart, ...remainingParts] = summary.split(" · ");
+  const remaining = remainingParts.join(" · ");
+
+  if (summary.includes("Cần phòng khám kiểm tra")) {
+    return {
+      label: "Cần kiểm tra",
+      detail: "Cần phòng khám kiểm tra giao dịch.",
+    };
+  }
+
+  if (firstPart === "Cần liên hệ phòng khám") {
+    return {
+      label: "Cần hỗ trợ",
+      detail: "Vui lòng liên hệ phòng khám.",
+    };
+  }
+
+  if (firstPart.startsWith("Đã thanh toán")) {
+    const provider = firstPart.replace("Đã thanh toán", "").trim();
+    return {
+      label: "Đã thanh toán",
+      detail: [provider, remaining].filter(Boolean).join(" · "),
+    };
+  }
+
+  if (firstPart.startsWith("Chờ thanh toán")) {
+    return {
+      label: "Chờ thanh toán",
+      detail: firstPart.replace("Chờ thanh toán", "").trim(),
+    };
+  }
+
+  if (firstPart === "Giao dịch đã hết hạn") {
+    return { label: "Hết hạn", detail: "" };
+  }
+
+  if (firstPart === "Giao dịch thất bại") {
+    return {
+      label: "Thất bại",
+      detail: "Không tiếp tục chuyển khoản cho giao dịch này.",
+    };
+  }
+
+  if (firstPart === "Lịch đã hủy") {
+    return { label: "Đã hủy", detail: remaining };
+  }
+
+  return { label: "Chưa thanh toán", detail: "" };
+}
+
+function paymentStatusClass(appointment, payments, now) {
+  if (payments.some((payment) => payment.requiresReview)) {
+    return "bg-danger";
+  }
+
+  if (payments.some((payment) => payment.status === "SUCCESS")) {
+    return "bg-success";
+  }
+
+  if (appointment.status === "CANCELLED") {
+    return "bg-secondary";
+  }
+
+  if (
+    payments.some((payment) => {
+      const expiry = Date.parse(payment.expiresAt);
+      return (
+        payment.status === "PENDING" &&
+        Number.isFinite(expiry) &&
+        expiry > now
+      );
+    })
+  ) {
+    return "bg-warning text-dark";
+  }
+
+  if (payments.some((payment) => payment.status === "FAILED")) {
+    return "bg-danger";
+  }
+
+  return "bg-secondary";
+}
+
 export default function MyAppointments() {
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState("UPCOMING");
   const [appointments, setAppointments] = useState([]);
   const [paymentsByAppointment, setPaymentsByAppointment] = useState({});
   const [loading, setLoading] = useState(true);
@@ -113,6 +217,10 @@ export default function MyAppointments() {
         if (active) {
           setAppointments(data);
           setPaymentsByAppointment(Object.fromEntries(paymentEntries));
+          const requestedPayment = searchParams.get("payment");
+          if (/^[1-9]\d*$/.test(requestedPayment || "")) {
+            setPaymentAppointmentId(Number(requestedPayment));
+          }
         }
       } catch (err) {
         if (active && err.name !== "AbortError") {
@@ -220,9 +328,21 @@ export default function MyAppointments() {
     }
   }
 
-  const activeAppointments = appointments.filter(
-    (appointment) => appointment.status !== "CANCELLED"
+  const upcomingAppointments = appointments.filter((appointment) =>
+    isUpcomingAppointment(appointment, now)
   );
+  const completedAppointments = appointments.filter(
+    (appointment) => appointment.status === "COMPLETED"
+  );
+  const cancelledAppointments = appointments.filter(
+    (appointment) => appointment.status === "CANCELLED"
+  );
+  const tabAppointments = {
+    UPCOMING: upcomingAppointments,
+    COMPLETED: completedAppointments,
+    CANCELLED: cancelledAppointments,
+    ALL: appointments,
+  }[activeTab];
 
   function paymentSummary(appointment, payments) {
     if (payments.some((payment) => payment.requiresReview)) {
@@ -301,10 +421,10 @@ export default function MyAppointments() {
   }
 
   return (
-    <main className="container py-4">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <main className="container py-4 patient-ui patient-appointments">
+      <div className="page-heading mb-4">
         <div>
-          <h2 className="mb-1">Lịch hẹn của tôi</h2>
+          <h1 className="h2 mb-1">Lịch hẹn của tôi</h1>
 
           <p className="text-muted mb-0">
             Theo dõi và quản lý các lịch khám bạn đã đặt.
@@ -338,11 +458,24 @@ export default function MyAppointments() {
 
       {error && (
         <div className="alert alert-danger" role="alert">
-          <div>{error}</div>
-
-          <a href="/login" className="alert-link">
-            Đi đến trang đăng nhập
-          </a>
+          <p className="mb-2">{error}</p>
+          <p className="mb-2">
+            Thử tải lại lịch hẹn. Nếu phiên đăng nhập đã hết hạn, hãy đăng
+            nhập lại.
+          </p>
+          <div className="d-flex flex-wrap align-items-center gap-3">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-danger"
+              disabled={loading || cancellingId !== null}
+              onClick={() => setReloadKey((current) => current + 1)}
+            >
+              Thử tải lại
+            </button>
+            <Link to="/login" className="alert-link">
+              Đăng nhập lại
+            </Link>
+          </div>
         </div>
       )}
 
@@ -378,13 +511,35 @@ export default function MyAppointments() {
             </span>
 
             <span className="badge bg-success-subtle text-success-emphasis">
-              Đang hiệu lực: {activeAppointments.length} lịch
+              Sắp tới: {upcomingAppointments.length} lịch
             </span>
+          </div>
+
+          <div className="appointment-status-tabs mb-3" aria-label="Lọc lịch hẹn">
+            {[
+              ["UPCOMING", "Sắp tới", upcomingAppointments.length],
+              ["COMPLETED", "Đã hoàn thành", completedAppointments.length],
+              ["CANCELLED", "Đã hủy", cancelledAppointments.length],
+              ["ALL", "Tất cả", appointments.length],
+            ].map(([tab, label, count]) => (
+              <button
+                type="button"
+                key={tab}
+                className={`appointment-status-tab ${
+                  activeTab === tab ? "active" : ""
+                }`}
+                aria-pressed={activeTab === tab}
+                onClick={() => setActiveTab(tab)}
+              >
+                {label}
+                <span>{count}</span>
+              </button>
+            ))}
           </div>
 
           <div className="card shadow-sm">
             <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0">
+              <table className="table table-hover align-middle mb-0 appointment-table">
                 <thead className="table-light">
                   <tr>
                     <th>Mã lịch</th>
@@ -398,26 +553,59 @@ export default function MyAppointments() {
                 </thead>
 
                 <tbody>
-                  {appointments.map((appointment) => (
+                  {tabAppointments.length === 0 ? (
+                    <tr className="appointment-empty-record">
+                      <td colSpan={7}>
+                        <div className="empty-state">
+                          <span className="empty-state-mark" aria-hidden="true">i</span>
+                          <div>
+                            <p className="mb-2">
+                              {activeTab === "UPCOMING"
+                                ? "Bạn chưa có lịch hẹn sắp tới."
+                                : activeTab === "COMPLETED"
+                                  ? "Chưa có lịch hẹn nào hoàn thành."
+                                  : activeTab === "CANCELLED"
+                                    ? "Chưa có lịch hẹn nào đã hủy."
+                                    : "Bạn chưa có lịch hẹn nào."}
+                            </p>
+                            {activeTab === "UPCOMING" && (
+                              <Link to="/booking" className="btn btn-primary">
+                                Đặt lịch khám
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : tabAppointments.map((appointment) => {
+                    const payments =
+                      paymentsByAppointment[String(appointment.id)] || [];
+                    const paymentSummaryText = paymentSummary(
+                      appointment,
+                      payments
+                    );
+                    const paymentDisplay = getPaymentDisplay(paymentSummaryText);
+
+                    return (
                     <Fragment key={appointment.id}>
-                      <tr>
-                        <td>#{appointment.id}</td>
+                      <tr className="appointment-record">
+                        <td data-label="Mã lịch">#{appointment.id}</td>
 
-                        <td>{appointment.doctorName}</td>
+                        <td data-label="Bác sĩ">{appointment.doctorName}</td>
 
-                        <td className="text-nowrap">
+                        <td className="text-nowrap" data-label="Ngày khám">
                           {formatDate(appointment.slotDate)}
                         </td>
 
-                        <td className="text-nowrap">
+                        <td className="text-nowrap" data-label="Khung giờ">
                           {formatTime(appointment.startTime)}
                           {" – "}
                           {formatTime(appointment.endTime)}
                         </td>
 
-                        <td>
+                        <td data-label="Trạng thái lịch">
                           <span
-                            className={`badge ${
+                            className={`badge status-badge ${
                               STATUS_CLASSES[appointment.status] ||
                               "bg-secondary"
                             }`}
@@ -427,18 +615,30 @@ export default function MyAppointments() {
                           </span>
                         </td>
 
-                        <td>
-                          {paymentSummary(
-                            appointment,
-                            paymentsByAppointment[String(appointment.id)]
-                          )}
+                        <td data-label="Thanh toán">
+                          <div className="payment-status-cell">
+                            <span
+                              className={`badge status-badge ${paymentStatusClass(
+                                appointment,
+                                payments,
+                                now
+                              )}`}
+                            >
+                              {paymentDisplay.label}
+                            </span>
+                            {paymentDisplay.detail && (
+                              <small className="payment-status-detail">
+                                {paymentDisplay.detail}
+                              </small>
+                            )}
+                          </div>
                         </td>
 
-                        <td>
+                        <td data-label="Thao tác">
                           <div className="d-flex flex-wrap gap-2">
                             <button
                               type="button"
-                              className="btn btn-outline-primary btn-sm"
+                              className="btn btn-outline-primary"
                               disabled={cancellingId !== null}
                               onClick={() =>
                                 setPaymentAppointmentId((current) =>
@@ -450,7 +650,9 @@ export default function MyAppointments() {
                             >
                               {paymentAppointmentId === appointment.id
                                 ? "Đóng thanh toán"
-                                : "Thanh toán / Chi tiết"}
+                                : appointment.status === "PENDING_PAYMENT"
+                                  ? "Chọn phương thức thanh toán"
+                                  : "Thanh toán / Chi tiết"}
                             </button>
 
                             {canCancel(
@@ -459,7 +661,7 @@ export default function MyAppointments() {
                             ) ? (
                               <button
                                 type="button"
-                                className="btn btn-outline-danger btn-sm"
+                                className="btn btn-outline-danger"
                                 disabled={cancellingId !== null}
                                 onClick={() => handleCancel(appointment)}
                               >
@@ -472,7 +674,7 @@ export default function MyAppointments() {
                         </td>
                       </tr>
                       {paymentAppointmentId === appointment.id && (
-                        <tr>
+                        <tr className="appointment-payment-details">
                           <td colSpan={7}>
                             <SepayPaymentPanel
                               appointment={appointment}
@@ -487,7 +689,8 @@ export default function MyAppointments() {
                         </tr>
                       )}
                     </Fragment>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

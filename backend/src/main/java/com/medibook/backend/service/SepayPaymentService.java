@@ -88,10 +88,10 @@ public class SepayPaymentService {
             );
         }
 
-        if (!"PENDING".equals(appointment.getStatus())) {
+        if (!"PENDING_PAYMENT".equals(appointment.getStatus())) {
             throw error(
                     HttpStatus.CONFLICT,
-                    "Ban thu nay chi cho thanh toan lich dang cho xac nhan."
+                    "Chi tao thanh toan cho lich dang cho thanh toan."
             );
         }
 
@@ -161,7 +161,7 @@ public class SepayPaymentService {
             return toResponse(existing);
         }
 
-        LocalDateTime expiresAt = now.plusMinutes(expireMinutes);
+        LocalDateTime expiresAt = now.plusMinutes(15);
 
         if (expiresAt.isAfter(appointmentStart)) {
             expiresAt = appointmentStart;

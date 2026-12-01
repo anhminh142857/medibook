@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,8 +26,10 @@ import org.springframework.web.server.ResponseStatusException;
 import com.medibook.backend.entity.Appointment;
 import com.medibook.backend.entity.AppointmentSlot;
 import com.medibook.backend.entity.Doctor;
+import com.medibook.backend.dto.AppointmentRequest;
 import com.medibook.backend.entity.PaymentStatus;
 import com.medibook.backend.entity.PaymentTransaction;
+import com.medibook.backend.entity.Role;
 import com.medibook.backend.entity.User;
 import com.medibook.backend.repository.AppointmentRepository;
 import com.medibook.backend.repository.AppointmentSlotRepository;
@@ -72,6 +76,7 @@ class AppointmentServiceTest {
         patient.setFullName("Test Patient");
         patient.setEmail(PATIENT_EMAIL);
         patient.setStatus("ACTIVE");
+        patient.setRoles(Set.of(new Role("ROLE_PATIENT")));
 
         Doctor doctor = new Doctor();
         doctor.setId(22L);
@@ -92,12 +97,48 @@ class AppointmentServiceTest {
         appointment.setSlot(slot);
         appointment.setStatus("PENDING");
 
-        when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
-                .thenReturn(Optional.of(appointment));
+    }
+
+    @Test
+    void createAppointmentKeepsSlotInPendingPaymentWithoutSuccessEmail() {
+        User patient = new User();
+        patient.setId(17L);
+        patient.setFullName("Test Patient");
+        patient.setEmail(PATIENT_EMAIL);
+        patient.setStatus("ACTIVE");
+        patient.setRoles(Set.of(new Role("ROLE_PATIENT")));
+
+        slot.setStatus("AVAILABLE");
+
+        AppointmentRequest request = new AppointmentRequest();
+        request.setSlotId(slot.getId());
+
+        when(userRepository.findById(17L)).thenReturn(Optional.of(patient));
+        when(slotRepository.findByIdForUpdate(slot.getId()))
+                .thenReturn(Optional.of(slot));
+        when(appointmentRepository.save(any(Appointment.class)))
+                .thenAnswer(invocation -> {
+                    Appointment saved = invocation.getArgument(0);
+                    saved.setId(APPOINTMENT_ID);
+                    return saved;
+                });
+
+        var result = service.createAppointment(17L, request);
+
+        assertEquals("PENDING_PAYMENT", result.getStatus());
+        assertEquals("BOOKED", slot.getStatus());
+        verify(appointmentRepository).save(any(Appointment.class));
+        verify(slotRepository).save(slot);
+        verify(emailNotificationService, never()).sendAfterCommit(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()
+        );
     }
 
     @Test
     void cancelRejectsSuccessfulPaymentWithoutChangingAppointmentOrSlot() {
+        stubAppointmentLookup();
         PaymentTransaction payment = payment(PaymentStatus.SUCCESS, false);
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -119,6 +160,7 @@ class AppointmentServiceTest {
 
     @Test
     void cancelRejectsReviewPaymentWithoutChangingAppointmentOrSlot() {
+        stubAppointmentLookup();
         PaymentTransaction payment = payment(PaymentStatus.PENDING, true);
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -139,7 +181,30 @@ class AppointmentServiceTest {
     }
 
     @Test
+    void cancelRejectsPendingPaymentWithoutChangingAppointmentOrSlot() {
+        stubAppointmentLookup();
+        PaymentTransaction payment = payment(PaymentStatus.PENDING, false);
+        when(paymentRepository
+                .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
+                        APPOINTMENT_ID
+                ))
+                .thenReturn(List.of(payment));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.cancelAppointment(PATIENT_EMAIL, APPOINTMENT_ID)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals("PENDING", appointment.getStatus());
+        assertEquals("BOOKED", slot.getStatus());
+        verifyNoInteractions(slotRepository, emailNotificationService);
+        verify(appointmentRepository, never()).save(appointment);
+    }
+
+    @Test
     void cancelAllowsAnUnpaidPendingAppointmentWhenExistingRulesPass() {
+        stubAppointmentLookup();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
                         APPOINTMENT_ID
@@ -165,6 +230,7 @@ class AppointmentServiceTest {
 
     @Test
     void cancelRejectsAppointmentOwnedByAnotherPatient() {
+        stubAppointmentLookup();
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
                 () -> service.cancelAppointment(
@@ -186,6 +252,7 @@ class AppointmentServiceTest {
 
     @Test
     void cancelRejectsAppointmentThatIsNotPending() {
+        stubAppointmentLookup();
         appointment.setStatus("CONFIRMED");
 
         ResponseStatusException exception = assertThrows(
@@ -206,6 +273,7 @@ class AppointmentServiceTest {
 
     @Test
     void cancelRejectsAppointmentWhoseSlotIsNotBooked() {
+        stubAppointmentLookup();
         slot.setStatus("AVAILABLE");
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -244,5 +312,10 @@ class AppointmentServiceTest {
         payment.setRequiresReview(requiresReview);
         payment.setExpiresAt(java.time.LocalDateTime.now().plusMinutes(10));
         return payment;
+    }
+
+    private void stubAppointmentLookup() {
+        when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
+                .thenReturn(Optional.of(appointment));
     }
 }

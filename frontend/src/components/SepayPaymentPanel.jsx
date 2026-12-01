@@ -11,6 +11,7 @@ const VNPAY_APPOINTMENT_ID_KEY = "medibook.vnpay.return.appointmentId";
 
 const APPOINTMENT_STATUS_LABELS = {
   PENDING: "Chờ bác sĩ xác nhận",
+  PENDING_PAYMENT: "Chờ thanh toán - giữ slot trong 15 phút",
   CONFIRMED: "Đã xác nhận",
   COMPLETED: "Đã khám",
   CANCELLED: "Đã hủy",
@@ -206,6 +207,7 @@ export default function SepayPaymentPanel({
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [creatingVnpay, setCreatingVnpay] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -429,12 +431,12 @@ export default function SepayPaymentPanel({
   );
   const hasSuccessfulPayment = successfulPayments.length > 0;
   const canCreateSepay =
-    appointment.status === "PENDING" &&
+    appointment.status === "PENDING_PAYMENT" &&
     !hasReview &&
     !hasSuccessfulPayment &&
     activePaymentList.length === 0;
   const canCreateVnpay =
-    appointment.status === "PENDING" &&
+    appointment.status === "PENDING_PAYMENT" &&
     !hasReview &&
     !hasSuccessfulPayment &&
     activeSepayPayments.length === 0 &&
@@ -449,7 +451,11 @@ export default function SepayPaymentPanel({
     >
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
-          <h3 className="h6 mb-1">Thanh toán lịch hẹn</h3>
+          <h3 className="h6 mb-1">
+            {appointment.status === "PENDING_PAYMENT"
+              ? "Chọn phương thức đặt cọc"
+              : "Thanh toán lịch hẹn"}
+          </h3>
           <p className="small mb-0">
             Trạng thái lịch:{" "}
             <strong>
@@ -598,37 +604,67 @@ export default function SepayPaymentPanel({
         <div className="mt-3">
           {list.length === 0 ? (
             <p className="small text-muted">
-              Chưa có giao dịch thanh toán cho lịch này.
+              Slot được giữ tối đa 15 phút kể từ khi đặt lịch. Chọn cổng
+              thanh toán để tiếp tục.
             </p>
           ) : (
             <p className="small text-muted">
-              Không có giao dịch thanh toán còn hiệu lực.
+              Giao dịch trước không còn hiệu lực. Chọn cổng thanh toán để
+              tiếp tục trong thời gian slot còn được giữ.
             </p>
           )}
-          <div className="d-flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={creating || creatingVnpay}
-              onClick={handleCreatePayment}
-            >
-              {creating
-                ? "Đang tạo thông tin thanh toán..."
-                : "Tạo thông tin thanh toán SePay Sandbox"}
-            </button>
-            {canCreateVnpay && (
-              <button
-                type="button"
-                className="btn btn-outline-success"
-                disabled={creating || creatingVnpay}
-                onClick={handleCreateVnpayPayment}
-              >
-                {creatingVnpay
-                  ? "Đang chuyển đến VNPay..."
-                  : "Thanh toán bằng VNPay"}
-              </button>
-            )}
-          </div>
+
+          <fieldset className="mb-3">
+            <legend className="form-label">Phương thức đặt cọc</legend>
+            <div className="d-flex flex-wrap gap-3">
+              <label className="form-check">
+                <input
+                  className="form-check-input"
+                  type="radio"
+                  name={`payment-provider-${appointment.id}`}
+                  value="VNPAY"
+                  checked={selectedProvider === "VNPAY"}
+                  onChange={() => setSelectedProvider("VNPAY")}
+                  disabled={creating || creatingVnpay}
+                />
+                <span className="form-check-label">VNPAY</span>
+              </label>
+              <label className="form-check">
+                <input
+                  className="form-check-input"
+                  type="radio"
+                  name={`payment-provider-${appointment.id}`}
+                  value="SEPAY"
+                  checked={selectedProvider === "SEPAY"}
+                  onChange={() => setSelectedProvider("SEPAY")}
+                  disabled={creating || creatingVnpay}
+                />
+                <span className="form-check-label">
+                  SePay (chuyển khoản ngân hàng)
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={
+              !selectedProvider ||
+              creating ||
+              creatingVnpay ||
+              loading
+            }
+            onClick={() => {
+              if (selectedProvider === "VNPAY") {
+                handleCreateVnpayPayment();
+              } else if (selectedProvider === "SEPAY") {
+                handleCreatePayment();
+              }
+            }}
+          >
+            {creating || creatingVnpay ? "Đang xử lý..." : "Thanh toán"}
+          </button>
         </div>
       )}
 
