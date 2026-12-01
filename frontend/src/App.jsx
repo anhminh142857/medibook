@@ -23,6 +23,7 @@ import AdminSpecialties from "./pages/AdminSpecialties";
 import AdminDoctors from "./pages/AdminDoctors";
 import AdminAppointmentSlots from "./pages/AdminAppointmentSlots";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminAppointments from "./pages/AdminAppointments";
 import DoctorDashboard from "./pages/DoctorDashboard";
 import DoctorAppointments from "./pages/DoctorAppointments";
 
@@ -237,6 +238,15 @@ function AppLayout() {
               element={
                 <ProtectedRoute allowedRoles={["ROLE_ADMIN"]}>
                   <AdminAppointmentSlots />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/appointments"
+              element={
+                <ProtectedRoute allowedRoles={["ROLE_ADMIN"]}>
+                  <AdminAppointments />
                 </ProtectedRoute>
               }
             />

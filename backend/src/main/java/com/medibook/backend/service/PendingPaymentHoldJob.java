@@ -70,10 +70,13 @@ public class PendingPaymentHoldJob {
 
         var payments = paymentRepository
                 .findAllByAppointment_IdForUpdate(appointmentId);
+        LocalDateTime now = LocalDateTime.now(ZONE);
 
         boolean protectedPayment = payments.stream().anyMatch(payment ->
                 payment.getStatus() == PaymentStatus.SUCCESS
-                        || payment.getStatus() == PaymentStatus.PENDING
+                        || (payment.getStatus() == PaymentStatus.PENDING
+                                && payment.getExpiresAt() != null
+                                && payment.getExpiresAt().isAfter(now))
                         || payment.isRequiresReview()
         );
 

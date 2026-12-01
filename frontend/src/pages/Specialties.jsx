@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getSpecialties } from "../api/specialtyApi";
+import { getRequestErrorMessage } from "../api/requestError";
 import { SpecialtyCard } from "../components/CatalogCards";
 
 export default function Specialties() {
@@ -24,7 +25,9 @@ export default function Specialties() {
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(err.message || "Không tải được chuyên khoa.");
+          setError(
+            getRequestErrorMessage(err, "Không tải được chuyên khoa.")
+          );
         }
       } finally {
         if (!controller.signal.aborted) {

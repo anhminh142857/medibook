@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getDoctors } from "../api/doctorApi";
 import { getSpecialties } from "../api/specialtyApi";
+import { getRequestErrorMessage } from "../api/requestError";
 import { DoctorCard } from "../components/CatalogCards";
 
 export default function Doctors() {
@@ -34,7 +35,12 @@ export default function Doctors() {
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(err.message || "Không tải được danh sách bác sĩ.");
+          setError(
+            getRequestErrorMessage(
+              err,
+              "Không tải được danh sách bác sĩ."
+            )
+          );
         }
       } finally {
         if (!controller.signal.aborted) {

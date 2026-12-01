@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { getMyAppointments } from "../api/appointmentApi";
 import { getDoctors } from "../api/doctorApi";
 import { getSpecialties } from "../api/specialtyApi";
+import { getRequestErrorMessage } from "../api/requestError";
 import {
   DoctorCard,
   SpecialtyCard,
@@ -85,7 +86,9 @@ export default function Home() {
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(err.message || "Không tải được dữ liệu.");
+          setError(
+            getRequestErrorMessage(err, "Không tải được dữ liệu.")
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -118,7 +121,10 @@ export default function Home() {
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setAppointmentsError(
-            requestError.message || "Không tải được lịch hẹn sắp tới."
+            getRequestErrorMessage(
+              requestError,
+              "Không tải được lịch hẹn sắp tới."
+            )
           );
         }
       } finally {
@@ -205,9 +211,6 @@ export default function Home() {
                   <li>Theo dõi trạng thái lịch hẹn</li>
                 </ul>
 
-                <Link to="/booking" className="btn btn-primary w-100 mt-3">
-                  Đặt lịch ngay
-                </Link>
               </div>
             </div>
           </div>

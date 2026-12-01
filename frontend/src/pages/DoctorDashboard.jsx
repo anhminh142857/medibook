@@ -149,7 +149,6 @@ export default function DoctorDashboard() {
   const [reloadKey, setReloadKey] = useState(0);
   const today = new Date();
   const todayValue = getLocalDateValue(today);
-  const now = today.getTime();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -180,7 +179,10 @@ export default function DoctorDashboard() {
     return () => controller.abort();
   }, [reloadKey]);
 
-  const todayAppointments = appointments
+  const activeAppointments = appointments.filter((appointment) =>
+    ["PENDING", "CONFIRMED"].includes(appointment.status)
+  );
+  const todayAppointments = activeAppointments
     .filter((appointment) => appointment.slotDate === todayValue)
     .sort((first, second) =>
       (first.startTime || "").localeCompare(second.startTime || "")
@@ -191,13 +193,11 @@ export default function DoctorDashboard() {
       !appointment.startTime ||
       !appointment.endTime
   );
-  const upcomingAppointments = appointments
+  const upcomingAppointments = activeAppointments
     .filter((appointment) => {
-      const start = getStartTime(appointment);
       return (
-        Number.isFinite(start) &&
-        start > now &&
-        ["PENDING", "CONFIRMED"].includes(appointment.status)
+        appointment.slotDate > todayValue &&
+        Number.isFinite(getStartTime(appointment))
       );
     })
     .sort((first, second) => getStartTime(first) - getStartTime(second))
@@ -208,7 +208,6 @@ export default function DoctorDashboard() {
     PENDING: appointments.filter((item) => item.status === "PENDING").length,
     CONFIRMED: appointments.filter((item) => item.status === "CONFIRMED").length,
     COMPLETED: appointments.filter((item) => item.status === "COMPLETED").length,
-    CANCELLED: appointments.filter((item) => item.status === "CANCELLED").length,
   };
 
   return (
@@ -254,31 +253,38 @@ export default function DoctorDashboard() {
       ) : !error && (
         <>
           <section className="dashboard-stats doctor-stats" aria-label="Thống kê lịch khám">
-            <article className="stat-card">
+            <Link
+              className="stat-card d-block text-decoration-none text-reset"
+              to="/doctor/appointments?tab=CONFIRMED"
+            >
               <span className="stat-card-label">Lịch hôm nay</span>
               <strong className="stat-card-value">{counts.today}</strong>
               <span className="stat-card-note">Theo ngày khám địa phương</span>
-            </article>
-            <article className="stat-card">
+            </Link>
+            <Link
+              className="stat-card d-block text-decoration-none text-reset"
+              to="/doctor/appointments?tab=PENDING"
+            >
               <span className="stat-card-label">Chờ xác nhận</span>
               <strong className="stat-card-value">{counts.PENDING}</strong>
               <span className="stat-card-note">Cần xem xét và phản hồi</span>
-            </article>
-            <article className="stat-card">
+            </Link>
+            <Link
+              className="stat-card d-block text-decoration-none text-reset"
+              to="/doctor/appointments?tab=CONFIRMED"
+            >
               <span className="stat-card-label">Đã xác nhận</span>
               <strong className="stat-card-value">{counts.CONFIRMED}</strong>
               <span className="stat-card-note">Lịch đã được xác nhận</span>
-            </article>
-            <article className="stat-card">
+            </Link>
+            <Link
+              className="stat-card d-block text-decoration-none text-reset"
+              to="/doctor/appointments?tab=COMPLETED"
+            >
               <span className="stat-card-label">Đã hoàn thành</span>
               <strong className="stat-card-value">{counts.COMPLETED}</strong>
               <span className="stat-card-note">Lịch đã khám xong</span>
-            </article>
-            <article className="stat-card">
-              <span className="stat-card-label">Đã hủy</span>
-              <strong className="stat-card-value">{counts.CANCELLED}</strong>
-              <span className="stat-card-note">Lịch không còn hiệu lực</span>
-            </article>
+            </Link>
           </section>
 
           <div className="row g-4 mt-1">
@@ -295,7 +301,7 @@ export default function DoctorDashboard() {
 
                   {todayAppointments.length === 0 ? (
                     <EmptyState>
-                      Hôm nay chưa có lịch khám. Các lịch mới sẽ xuất hiện tại đây.
+                      Hôm nay chưa có lịch khám.
                     </EmptyState>
                   ) : (
                     <ol className="appointment-timeline">
@@ -343,7 +349,7 @@ export default function DoctorDashboard() {
 
                   {upcomingAppointments.length === 0 ? (
                     <EmptyState>
-                      Chưa có lịch sắp tới cần xác nhận hoặc đã xác nhận.
+                      Chưa có lịch sắp tới.
                     </EmptyState>
                   ) : (
                     <div className="upcoming-list">
@@ -369,24 +375,6 @@ export default function DoctorDashboard() {
               </section>
             </div>
           </div>
-
-          <section className="dashboard-shortcuts mt-4">
-            <div>
-              <h2 className="h5 mb-1">Lối tắt</h2>
-              <p className="text-muted mb-0">Mở nhanh danh sách cần xử lý.</p>
-            </div>
-            <div className="d-flex flex-wrap gap-2">
-              <Link to="/doctor/appointments" className="btn btn-outline-primary">
-                Xem tất cả lịch khám
-              </Link>
-              <Link
-                to="/doctor/appointments?status=PENDING"
-                className="btn btn-primary"
-              >
-                Lịch cần xác nhận ({counts.PENDING})
-              </Link>
-            </div>
-          </section>
 
         </>
       )}

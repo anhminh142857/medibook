@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,9 @@ import com.medibook.backend.repository.PaymentTransactionRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PendingPaymentHoldJobTest {
+
+    private static final ZoneId ZONE =
+            ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Mock
     private AppointmentRepository appointmentRepository;
@@ -65,7 +69,9 @@ class PendingPaymentHoldJobTest {
         appointment.setPatient(patient);
         appointment.setSlot(slot);
         appointment.setStatus("PENDING_PAYMENT");
-        appointment.setCreatedAt(LocalDateTime.now().minusMinutes(16));
+        appointment.setCreatedAt(
+                LocalDateTime.now(ZONE).minusMinutes(16)
+        );
     }
 
     @Test
@@ -77,7 +83,10 @@ class PendingPaymentHoldJobTest {
         when(slotRepository.findByIdForUpdate(33L))
                 .thenReturn(Optional.of(slot));
 
-        job.cancelIfExpired(9L, LocalDateTime.now().minusMinutes(15));
+        job.cancelIfExpired(
+                9L,
+                LocalDateTime.now(ZONE).minusMinutes(15)
+        );
 
         assertEquals("CANCELLED", appointment.getStatus());
         assertEquals("AVAILABLE", slot.getStatus());
@@ -91,10 +100,14 @@ class PendingPaymentHoldJobTest {
                 .thenReturn(Optional.of(appointment));
         PaymentTransaction payment = new PaymentTransaction();
         payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setExpiresAt(LocalDateTime.now(ZONE).minusMinutes(1));
         when(paymentRepository.findAllByAppointment_IdForUpdate(9L))
                 .thenReturn(List.of(payment));
 
-        job.cancelIfExpired(9L, LocalDateTime.now().minusMinutes(15));
+        job.cancelIfExpired(
+                9L,
+                LocalDateTime.now(ZONE).minusMinutes(15)
+        );
 
         assertEquals("PENDING_PAYMENT", appointment.getStatus());
         assertEquals("BOOKED", slot.getStatus());
@@ -103,19 +116,49 @@ class PendingPaymentHoldJobTest {
     }
 
     @Test
-    void pendingPaymentPreventsCancellationAndSlotRelease() {
+    void unexpiredPendingPaymentPreventsCancellationAndSlotRelease() {
         when(appointmentRepository.findByIdForUpdate(9L))
                 .thenReturn(Optional.of(appointment));
         PaymentTransaction payment = new PaymentTransaction();
         payment.setStatus(PaymentStatus.PENDING);
+        payment.setExpiresAt(LocalDateTime.now(ZONE).plusMinutes(5));
         when(paymentRepository.findAllByAppointment_IdForUpdate(9L))
                 .thenReturn(List.of(payment));
 
-        job.cancelIfExpired(9L, LocalDateTime.now().minusMinutes(15));
+        job.cancelIfExpired(
+                9L,
+                LocalDateTime.now(ZONE).minusMinutes(15)
+        );
 
         assertEquals("PENDING_PAYMENT", appointment.getStatus());
         assertEquals("BOOKED", slot.getStatus());
         verify(slotRepository, never()).findByIdForUpdate(33L);
+    }
+
+    @Test
+    void expiredPendingPaymentsAllowCancellationAndSlotRelease() {
+        when(appointmentRepository.findByIdForUpdate(9L))
+                .thenReturn(Optional.of(appointment));
+        PaymentTransaction firstPayment = new PaymentTransaction();
+        firstPayment.setStatus(PaymentStatus.PENDING);
+        firstPayment.setExpiresAt(LocalDateTime.now(ZONE).minusMinutes(2));
+        PaymentTransaction secondPayment = new PaymentTransaction();
+        secondPayment.setStatus(PaymentStatus.PENDING);
+        secondPayment.setExpiresAt(LocalDateTime.now(ZONE).minusMinutes(1));
+        when(paymentRepository.findAllByAppointment_IdForUpdate(9L))
+                .thenReturn(List.of(firstPayment, secondPayment));
+        when(slotRepository.findByIdForUpdate(33L))
+                .thenReturn(Optional.of(slot));
+
+        job.cancelIfExpired(
+                9L,
+                LocalDateTime.now(ZONE).minusMinutes(15)
+        );
+
+        assertEquals("CANCELLED", appointment.getStatus());
+        assertEquals("AVAILABLE", slot.getStatus());
+        verify(appointmentRepository).save(appointment);
+        verify(slotRepository).save(slot);
     }
 
     @Test
@@ -124,11 +167,15 @@ class PendingPaymentHoldJobTest {
                 .thenReturn(Optional.of(appointment));
         PaymentTransaction payment = new PaymentTransaction();
         payment.setStatus(PaymentStatus.PENDING);
+        payment.setExpiresAt(LocalDateTime.now(ZONE).minusMinutes(1));
         payment.setRequiresReview(true);
         when(paymentRepository.findAllByAppointment_IdForUpdate(9L))
                 .thenReturn(List.of(payment));
 
-        job.cancelIfExpired(9L, LocalDateTime.now().minusMinutes(15));
+        job.cancelIfExpired(
+                9L,
+                LocalDateTime.now(ZONE).minusMinutes(15)
+        );
 
         assertEquals("PENDING_PAYMENT", appointment.getStatus());
         assertEquals("BOOKED", slot.getStatus());

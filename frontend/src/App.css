@@ -626,12 +626,16 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
 
 .medibook-ai-toggle {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 16px;
+  bottom: 16px;
   z-index: 1050;
-  padding: 12px 20px;
+  padding: 9px 14px;
   border-radius: 999px;
   font-weight: 600;
+}
+
+.medibook-ai-toggle-compact {
+  display: none;
 }
 
 .medibook-ai-panel {
@@ -771,7 +775,16 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
   .medibook-ai-toggle {
     right: 12px;
     bottom: 12px;
-    padding: 10px 16px;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+  }
+
+  .medibook-ai-toggle-full {
+    display: none;
+  }
+
+  .medibook-ai-toggle-compact {
+    display: inline;
   }
 
   .medibook-ai-panel {
@@ -907,7 +920,7 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
 
 .app-theme-public .app-content,
 .app-theme-patient .app-content {
-  padding-bottom: 112px;
+  padding-bottom: 136px;
 }
 
 .app-content a:not(.btn):hover {

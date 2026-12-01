@@ -39,6 +39,19 @@ const PAYMENT_COLORS = {
   NOT_ELIGIBLE: "bg-danger",
 };
 
+const APPOINTMENT_STATUSES = new Set(Object.keys(STATUS_LABELS));
+
+function getSelectedStatus(searchParams) {
+  if (searchParams.has("tab")) {
+    const tab = searchParams.get("tab");
+    if (tab === "ALL") return "";
+    return APPOINTMENT_STATUSES.has(tab) ? tab : "PENDING";
+  }
+
+  const status = searchParams.get("status");
+  return APPOINTMENT_STATUSES.has(status) ? status : "PENDING";
+}
+
 function normalizeAppointment(appointment) {
   return {
     ...appointment,
@@ -124,6 +137,8 @@ function getProviderLabel(provider) {
 
 function PaymentBadge({ appointment }) {
   const status = appointment.paymentStatus || "NONE";
+  const isCancelledPending =
+    appointment.status === "CANCELLED" && status === "PENDING";
   const details = [];
 
   if (appointment.paymentProvider) {
@@ -140,10 +155,14 @@ function PaymentBadge({ appointment }) {
     <div className="doctor-payment-display">
       <span
         className={`badge status-badge ${
-          PAYMENT_COLORS[status] || "bg-secondary"
+          isCancelledPending
+            ? "bg-secondary"
+            : PAYMENT_COLORS[status] || "bg-secondary"
         }`}
       >
-        {PAYMENT_LABELS[status] || "Chưa thanh toán"}
+        {isCancelledPending
+          ? "Chưa thanh toán"
+          : PAYMENT_LABELS[status] || "Chưa thanh toán"}
       </span>
       {details.length > 0 && (
         <small className="text-muted">{details.join(" · ")}</small>
@@ -154,7 +173,7 @@ function PaymentBadge({ appointment }) {
 
 export default function DoctorAppointments() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const filterStatus = searchParams.get("status") || "";
+  const filterStatus = getSelectedStatus(searchParams);
   const [appointments, setAppointments] = useState([]);
   const [filterDate, setFilterDate] = useState("");
 
@@ -272,8 +291,6 @@ export default function DoctorAppointments() {
       compareAppointmentOrder(first, second, todayValue)
     );
 
-  const hasFilters = Boolean(filterDate || filterStatus);
-
   const pendingCount = appointments.filter(
     (appointment) => appointment.status === "PENDING"
   ).length;
@@ -299,12 +316,8 @@ export default function DoctorAppointments() {
 
   function updateStatusFilter(status) {
     const nextParams = new URLSearchParams(searchParams);
-
-    if (status) {
-      nextParams.set("status", status);
-    } else {
-      nextParams.delete("status");
-    }
+    nextParams.set("tab", status || "ALL");
+    nextParams.delete("status");
 
     setSearchParams(nextParams, { replace: true });
   }
@@ -359,11 +372,11 @@ export default function DoctorAppointments() {
         <div className="card-body">
           <div className="appointment-status-tabs mb-4" aria-label="Lọc nhanh theo trạng thái">
             {[
-              ["", "Tất cả", appointments.length],
               ["PENDING", STATUS_LABELS.PENDING, pendingCount],
               ["CONFIRMED", STATUS_LABELS.CONFIRMED, confirmedCount],
               ["COMPLETED", STATUS_LABELS.COMPLETED, completedCount],
               ["CANCELLED", STATUS_LABELS.CANCELLED, cancelledCount],
+              ["", "Tất cả", appointments.length],
             ].map(([status, label, count]) => (
               <button
                 type="button"
@@ -441,13 +454,28 @@ export default function DoctorAppointments() {
 
               <p className="text-muted mb-0">Đang tải lịch khám...</p>
             </div>
-          ) : appointments.length === 0 ? (
+          ) : filteredAppointments.length === 0 ? (
             <div className="text-center py-5">
-              <h3 className="h5 mb-2">Chưa có lịch hẹn nào</h3>
-
-              <p className="text-muted mb-0">
-                Các lịch hẹn bệnh nhân đặt với hồ sơ bác sĩ của bạn sẽ hiển thị tại đây.
-              </p>
+              {filterStatus === "PENDING" ? (
+                <>
+                  <p className="text-muted mb-3">
+                    Không có lịch chờ xác nhận.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary"
+                    onClick={() => updateStatusFilter("CONFIRMED")}
+                  >
+                    Xem lịch đã xác nhận
+                  </button>
+                </>
+              ) : (
+                <p className="text-muted mb-0">
+                  {appointments.length === 0
+                    ? "Chưa có lịch hẹn nào."
+                    : "Không có lịch hẹn phù hợp với bộ lọc hiện tại."}
+                </p>
+              )}
             </div>
           ) : (
             <>
@@ -470,15 +498,11 @@ export default function DoctorAppointments() {
                 {appointments.length} lịch hẹn
               </p>
 
-              {filteredAppointments.length === 0 ? (
-                <div className="alert alert-info mb-0">
-                  {hasFilters
-                    ? "Không có lịch hẹn phù hợp với bộ lọc hiện tại."
-                    : "Không có lịch hẹn nào."}
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <table className="table table-hover align-middle doctor-appointment-table">
+              <p className="small text-muted mb-2">
+                Bác sĩ chỉ hoàn thành lịch sau khi đến giờ kết thúc.
+              </p>
+              <div className="table-responsive">
+                <table className="table table-hover align-middle doctor-appointment-table">
                     <thead>
                       <tr>
                         <th scope="col">Mã lịch</th>
@@ -567,6 +591,11 @@ export default function DoctorAppointments() {
                                     type="button"
                                     className="btn btn-success appointment-action-button"
                                     disabled={busy || !canComplete}
+                                    title={
+                                      !canComplete
+                                        ? "Bác sĩ chỉ hoàn thành lịch sau khi đến giờ kết thúc."
+                                        : undefined
+                                    }
                                     onClick={() =>
                                       handleAction(appointment, "complete")
                                     }
@@ -575,12 +604,6 @@ export default function DoctorAppointments() {
                                       ? "Đang xử lý..."
                                       : "Hoàn thành"}
                                   </button>
-
-                                  {!canComplete && (
-                                    <div className="small text-muted mt-1">
-                                      Chỉ hoàn thành khi đã đến giờ kết thúc.
-                                    </div>
-                                  )}
                                 </div>
                               )}
 
@@ -594,9 +617,8 @@ export default function DoctorAppointments() {
                         );
                       })}
                     </tbody>
-                  </table>
-                </div>
-              )}
+                </table>
+              </div>
             </>
           )}
         </div>

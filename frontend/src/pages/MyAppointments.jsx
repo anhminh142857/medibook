@@ -45,10 +45,18 @@ function formatTime(value) {
 }
 
 function canCancel(appointment, payments) {
-  if (appointment.status !== "PENDING") return false;
+  if (!["PENDING", "PENDING_PAYMENT"].includes(appointment.status)) {
+    return false;
+  }
   if (!Array.isArray(payments)) return false;
   if (payments.some((payment) => payment.requiresReview)) return false;
-  if (payments.some((payment) => payment.status === "SUCCESS")) return false;
+  if (
+    payments.some((payment) =>
+      ["PENDING", "SUCCESS"].includes(payment.status)
+    )
+  ) {
+    return false;
+  }
 
   if (!appointment.slotDate || !appointment.startTime) return false;
 
@@ -300,8 +308,10 @@ export default function MyAppointments() {
   );
 
   async function handleCancel(appointment) {
+    const isPaymentHold = appointment.status === "PENDING_PAYMENT";
+    const actionLabel = isPaymentHold ? "hủy giữ chỗ" : "hủy lịch hẹn";
     const confirmed = window.confirm(
-      `Bạn có chắc muốn hủy lịch hẹn #${appointment.id} với bác sĩ ${appointment.doctorName}?`
+      `Bạn có chắc muốn ${actionLabel} #${appointment.id} với bác sĩ ${appointment.doctorName}?`
     );
 
     if (!confirmed) return;
@@ -320,7 +330,9 @@ export default function MyAppointments() {
       );
       setPaymentAppointmentId(null);
 
-      setMessage(`Đã hủy lịch hẹn #${updated.id}. Khung giờ đã được mở lại.`);
+      setMessage(
+        `Đã hủy ${isPaymentHold ? "giữ chỗ" : "lịch hẹn"} #${updated.id}. Khung giờ đã được mở lại.`
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -584,7 +596,23 @@ export default function MyAppointments() {
                       appointment,
                       payments
                     );
-                    const paymentDisplay = getPaymentDisplay(paymentSummaryText);
+                    const hasSuccessfulPayment = payments.some(
+                      (payment) => payment.status === "SUCCESS"
+                    );
+                    const requiresReview = payments.some(
+                      (payment) => payment.requiresReview
+                    );
+                    const paymentDisplay =
+                      appointment.status === "CANCELLED" &&
+                      payments.some((payment) => payment.status === "PENDING") &&
+                      !hasSuccessfulPayment &&
+                      !requiresReview
+                        ? { label: "Chưa thanh toán", detail: "" }
+                        : getPaymentDisplay(paymentSummaryText);
+                    const needsPayment =
+                      appointment.status === "PENDING_PAYMENT" &&
+                      !hasSuccessfulPayment &&
+                      !requiresReview;
 
                     return (
                     <Fragment key={appointment.id}>
@@ -640,6 +668,9 @@ export default function MyAppointments() {
                               type="button"
                               className="btn btn-outline-primary"
                               disabled={cancellingId !== null}
+                              aria-expanded={
+                                paymentAppointmentId === appointment.id
+                              }
                               onClick={() =>
                                 setPaymentAppointmentId((current) =>
                                   current === appointment.id
@@ -649,10 +680,12 @@ export default function MyAppointments() {
                               }
                             >
                               {paymentAppointmentId === appointment.id
-                                ? "Đóng thanh toán"
-                                : appointment.status === "PENDING_PAYMENT"
-                                  ? "Chọn phương thức thanh toán"
-                                  : "Thanh toán / Chi tiết"}
+                                ? needsPayment
+                                  ? "Đóng thanh toán"
+                                  : "Đóng chi tiết"
+                                : needsPayment
+                                  ? "Thanh toán"
+                                  : "Chi tiết"}
                             </button>
 
                             {canCancel(
@@ -667,7 +700,9 @@ export default function MyAppointments() {
                               >
                                 {cancellingId === appointment.id
                                   ? "Đang hủy..."
-                                  : "Hủy lịch"}
+                                  : appointment.status === "PENDING_PAYMENT"
+                                    ? "Hủy giữ chỗ"
+                                    : "Hủy lịch"}
                               </button>
                             ) : null}
                           </div>

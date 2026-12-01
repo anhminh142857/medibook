@@ -270,7 +270,12 @@ export default function AiAssistant() {
         aria-controls="medibook-ai-panel"
         onClick={() => setOpen((previous) => !previous)}
       >
-        {open ? "Đóng trợ lý" : "Trợ lý MediBook"}
+        <span className="medibook-ai-toggle-full">
+          {open ? "Đóng trợ lý" : "Trợ lý MediBook"}
+        </span>
+        <span className="medibook-ai-toggle-compact">
+          {open ? "Đóng" : "Trợ lý"}
+        </span>
       </button>
 
       {open && (

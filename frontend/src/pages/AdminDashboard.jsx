@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getAdminDashboardSummary } from "../api/adminDashboardApi";
+import {
+  confirmAdminAppointment,
+  getAdminDashboardSummary,
+} from "../api/adminDashboardApi";
 import { getDoctors } from "../api/doctorApi";
 import { getSpecialties } from "../api/specialtyApi";
 import { getAppointmentSlots } from "../api/adminAppointmentSlotApi";
@@ -67,6 +70,7 @@ function formatTime(value) {
 
 const APPOINTMENT_STATUS_LABELS = {
   PENDING: "Chờ xác nhận",
+  PENDING_PAYMENT: "Chờ thanh toán",
   CONFIRMED: "Đã xác nhận",
   COMPLETED: "Đã hoàn thành",
   CANCELLED: "Đã hủy",
@@ -74,6 +78,7 @@ const APPOINTMENT_STATUS_LABELS = {
 
 const APPOINTMENT_STATUS_CLASSES = {
   PENDING: "bg-warning text-dark",
+  PENDING_PAYMENT: "bg-warning text-dark",
   CONFIRMED: "bg-primary",
   COMPLETED: "bg-success",
   CANCELLED: "bg-danger",
@@ -81,6 +86,7 @@ const APPOINTMENT_STATUS_CLASSES = {
 
 const PAYMENT_STATUS_LABELS = {
   SUCCESS: "Đã đặt cọc",
+  REQUIRES_REVIEW: "Cần kiểm tra",
   PENDING: "Đang chờ",
   EXPIRED: "Hết hạn",
   FAILED: "Thất bại",
@@ -88,6 +94,7 @@ const PAYMENT_STATUS_LABELS = {
 
 const PAYMENT_STATUS_CLASSES = {
   SUCCESS: "bg-success",
+  REQUIRES_REVIEW: "bg-danger",
   PENDING: "bg-warning text-dark",
   EXPIRED: "bg-secondary",
   FAILED: "bg-danger",
@@ -165,6 +172,9 @@ export default function AdminDashboard() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState("");
   const [summaryReloadKey, setSummaryReloadKey] = useState(0);
+  const [confirmingAppointmentId, setConfirmingAppointmentId] = useState(null);
+  const [appointmentActionMessage, setAppointmentActionMessage] = useState("");
+  const [appointmentActionError, setAppointmentActionError] = useState("");
   const today = new Date();
   const summaryRange = getDateRange(summaryRangeDays);
 
@@ -349,6 +359,51 @@ export default function AdminDashboard() {
       )
     : null;
 
+  async function handleAdminConfirm(appointment) {
+    const paid = appointment.paymentStatus === "SUCCESS"
+      && ["SEPAY", "VNPAY"].includes(appointment.paymentProvider);
+    if (
+      confirmingAppointmentId !== null ||
+      appointment.status !== "PENDING" ||
+      !paid
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Xác nhận lịch hẹn này thay bác sĩ?")) return;
+
+    setConfirmingAppointmentId(appointment.id);
+    setAppointmentActionMessage("");
+    setAppointmentActionError("");
+
+    try {
+      const updated = await confirmAdminAppointment(appointment.id);
+      setSummary((current) => {
+        if (!current || !Array.isArray(current.recentAppointments)) {
+          return current;
+        }
+
+        return {
+          ...current,
+          recentAppointments: current.recentAppointments.map((item) =>
+            item.id === updated.id
+              ? { ...item, status: updated.status }
+              : item
+          ),
+        };
+      });
+      setAppointmentActionMessage(
+        `Lịch hẹn #${appointment.id} đã được tiếp nhận.`
+      );
+    } catch (requestError) {
+      setAppointmentActionError(
+        requestError.message || "Không xác nhận được lịch hẹn."
+      );
+    } finally {
+      setConfirmingAppointmentId(null);
+    }
+  }
+
   return (
     <main className="container py-5 dashboard-page admin-dashboard">
       <header className="page-heading dashboard-heading">
@@ -492,14 +547,14 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                   <div className="quick-links">
-                    <Link to="/admin/doctors" className="quick-link-card">
-                      <span className="quick-link-icon" aria-hidden="true">BS</span>
-                      <span><strong>Thêm bác sĩ</strong><small>Quản lý hồ sơ bác sĩ</small></span>
-                      <span className="quick-link-arrow" aria-hidden="true">›</span>
-                    </Link>
                     <Link to="/admin/specialties" className="quick-link-card">
                       <span className="quick-link-icon" aria-hidden="true">CK</span>
                       <span><strong>Thêm chuyên khoa</strong><small>Cập nhật danh mục khám</small></span>
+                      <span className="quick-link-arrow" aria-hidden="true">›</span>
+                    </Link>
+                    <Link to="/admin/doctors" className="quick-link-card">
+                      <span className="quick-link-icon" aria-hidden="true">BS</span>
+                      <span><strong>Thêm bác sĩ</strong><small>Quản lý hồ sơ bác sĩ</small></span>
                       <span className="quick-link-arrow" aria-hidden="true">›</span>
                     </Link>
                     <Link to="/admin/appointment-slots" className="quick-link-card">
@@ -587,13 +642,17 @@ export default function AdminDashboard() {
                 </strong>
                 <span className="stat-card-note">Theo ngày khám</span>
               </article>
-              <article className="stat-card">
+              <Link
+                to="/admin/appointments?tab=needs-confirmation"
+                className="stat-card d-block text-decoration-none text-reset"
+                aria-label="Mở danh sách lịch chờ xác nhận"
+              >
                 <span className="stat-card-label">Chờ xác nhận</span>
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.pending)}
                 </strong>
                 <span className="stat-card-note">Lịch có trạng thái PENDING</span>
-              </article>
+              </Link>
               <article className="stat-card">
                 <span className="stat-card-label">Đã xác nhận</span>
                 <strong className="stat-card-value">
@@ -854,6 +913,7 @@ export default function AdminDashboard() {
                           Tối đa 10 lịch, mới nhất trước.
                         </p>
                       </div>
+                      <Link to="/admin/appointments">Xem tất cả</Link>
                     </div>
                     {recentAppointments === null ? (
                       <EmptyState>
@@ -874,6 +934,7 @@ export default function AdminDashboard() {
                               <th>Ngày, giờ khám</th>
                               <th>Trạng thái</th>
                               <th>Thanh toán</th>
+                              <th>Thao tác</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -923,11 +984,60 @@ export default function AdminDashboard() {
                                       </span>
                                     )}
                                   </td>
+                                  <td>
+                                    {appointmentStatus === "CONFIRMED" ? (
+                                      <span className="badge bg-primary">
+                                        Đã tiếp nhận
+                                      </span>
+                                    ) : appointmentStatus === "PENDING" &&
+                                      paymentStatus === "SUCCESS" &&
+                                      ["SEPAY", "VNPAY"].includes(
+                                        appointment.paymentProvider
+                                      ) ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-success"
+                                        disabled={
+                                          confirmingAppointmentId !== null
+                                        }
+                                        onClick={() =>
+                                          handleAdminConfirm(appointment)
+                                        }
+                                      >
+                                        {confirmingAppointmentId ===
+                                        appointment.id
+                                          ? "Đang xác nhận..."
+                                          : "Xác nhận"}
+                                      </button>
+                                    ) : ["PENDING", "PENDING_PAYMENT"].includes(
+                                        appointmentStatus
+                                      ) ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-outline-secondary"
+                                        disabled
+                                      >
+                                        {paymentStatus === "REQUIRES_REVIEW"
+                                          ? "Cần kiểm tra giao dịch"
+                                          : "Chờ bệnh nhân đặt cọc"}
+                                      </button>
+                                    ) : null}
+                                  </td>
                                 </tr>
                               );
                             })}
                           </tbody>
                         </table>
+                      </div>
+                    )}
+                    {appointmentActionMessage && (
+                      <div className="alert alert-success mt-3 mb-0" role="status">
+                        {appointmentActionMessage}
+                      </div>
+                    )}
+                    {appointmentActionError && (
+                      <div className="alert alert-danger mt-3 mb-0" role="alert">
+                        {appointmentActionError}
                       </div>
                     )}
                   </div>

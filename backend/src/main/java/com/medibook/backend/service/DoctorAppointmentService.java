@@ -1,6 +1,7 @@
 package com.medibook.backend.service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,6 +26,7 @@ import com.medibook.backend.entity.User;
 import com.medibook.backend.repository.AppointmentRepository;
 import com.medibook.backend.repository.DoctorRepository;
 import com.medibook.backend.repository.PaymentTransactionRepository;
+import com.medibook.backend.repository.UserRepository;
 
 @Service
 public class DoctorAppointmentService {
@@ -34,21 +36,26 @@ public class DoctorAppointmentService {
 
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final ZoneId BUSINESS_ZONE =
+            ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final AppointmentRepository appointmentRepository;
     private final DoctorRepository doctorRepository;
     private final PaymentTransactionRepository paymentRepository;
+    private final UserRepository userRepository;
     private final EmailNotificationService emailNotificationService;
 
     public DoctorAppointmentService(
             AppointmentRepository appointmentRepository,
             DoctorRepository doctorRepository,
             PaymentTransactionRepository paymentRepository,
+            UserRepository userRepository,
             EmailNotificationService emailNotificationService
     ) {
         this.appointmentRepository = appointmentRepository;
         this.doctorRepository = doctorRepository;
         this.paymentRepository = paymentRepository;
+        this.userRepository = userRepository;
         this.emailNotificationService = emailNotificationService;
     }
 
@@ -108,10 +115,60 @@ public class DoctorAppointmentService {
                         appointmentId
                 );
 
+        Appointment savedAppointment = confirmPaidAppointment(appointment);
+
+        log.info(
+                "Bac si id={} da xac nhan lich hen id={}",
+                doctor.getId(),
+                appointmentId
+        );
+
+        sendAppointmentConfirmedEmail(savedAppointment, false);
+
+        return toResponse(savedAppointment);
+    }
+
+    @Transactional
+    public AppointmentResponse confirmAppointmentByAdmin(
+            String adminEmail,
+            Long appointmentId
+    ) {
+        User admin = requireCurrentAdmin(adminEmail);
+        Appointment appointment = appointmentRepository
+                .findByIdForUpdate(appointmentId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy lịch hẹn."
+                ));
+
+        if ("CONFIRMED".equals(appointment.getStatus())) {
+            return toResponse(appointment);
+        }
+
+        Appointment savedAppointment = confirmPaidAppointment(appointment);
+
+        log.info(
+                "Admin id={} email={} xac nhan lich hen id={} thay bac si id={} email={} luc={}",
+                admin.getId(),
+                admin.getEmail(),
+                appointmentId,
+                appointment.getDoctor().getId(),
+                appointment.getDoctor().getUser() == null
+                        ? "unknown"
+                        : appointment.getDoctor().getUser().getEmail(),
+                LocalDateTime.now(BUSINESS_ZONE)
+        );
+
+        sendAppointmentConfirmedEmail(savedAppointment, true);
+
+        return toResponse(savedAppointment);
+    }
+
+    private Appointment confirmPaidAppointment(Appointment appointment) {
         if (!"PENDING".equals(appointment.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Chỉ có thể xác nhận lịch hẹn đang chờ xử lý."
+                    "Chỉ có thể xác nhận lịch hẹn đang chờ tiếp nhận."
             );
         }
 
@@ -119,7 +176,7 @@ public class DoctorAppointmentService {
 
         var payments = paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
-                        appointmentId
+                        appointment.getId()
                 );
 
         if (payments.stream().anyMatch(
@@ -146,19 +203,7 @@ public class DoctorAppointmentService {
         }
 
         appointment.setStatus("CONFIRMED");
-
-        Appointment savedAppointment =
-                appointmentRepository.save(appointment);
-
-        log.info(
-                "Bac si id={} da xac nhan lich hen id={}",
-                doctor.getId(),
-                appointmentId
-        );
-
-        sendAppointmentConfirmedEmail(savedAppointment);
-
-        return toResponse(savedAppointment);
+        return appointmentRepository.save(appointment);
     }
 
     @Transactional
@@ -213,7 +258,10 @@ public class DoctorAppointmentService {
         return toResponse(savedAppointment);
     }
 
-    private void sendAppointmentConfirmedEmail(Appointment appointment) {
+    private void sendAppointmentConfirmedEmail(
+            Appointment appointment,
+            boolean confirmedByAdmin
+    ) {
         String appointmentTime = formatAppointmentTime(appointment);
 
         String subject = "MediBook - Lich kham da duoc xac nhan";
@@ -222,7 +270,7 @@ public class DoctorAppointmentService {
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
                     <h2 style="color: #198754;">Lich kham da duoc xac nhan</h2>
                     <p>Xin chao <strong>%s</strong>,</p>
-                    <p>Bac si <strong>%s</strong> da xac nhan lich kham cua ban.</p>
+                    <p>%s da xac nhan lich kham cua ban.</p>
                     <table style="border-collapse: collapse; width: 100%%;">
                         <tr>
                             <td style="padding: 8px; border: 1px solid #dee2e6;">Ma lich hen</td>
@@ -246,7 +294,11 @@ public class DoctorAppointmentService {
                 </div>
                 """.formatted(
                 appointment.getPatient().getFullName(),
-                appointment.getDoctor().getFullName(),
+                confirmedByAdmin
+                        ? "Phong kham xac nhan thay bac si "
+                                + appointment.getDoctor().getFullName()
+                        : "Bac si "
+                                + appointment.getDoctor().getFullName(),
                 appointment.getId(),
                 appointment.getDoctor().getFullName(),
                 appointmentTime
@@ -350,6 +402,28 @@ public class DoctorAppointmentService {
         }
 
         return doctor;
+    }
+
+    private User requireCurrentAdmin(String email) {
+        User admin = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Tài khoản quản trị viên không tồn tại."
+                ));
+
+        boolean hasAdminRole = admin.getRoles().stream()
+                .anyMatch(role ->
+                        "ROLE_ADMIN".equals(role.getName())
+                );
+
+        if (!"ACTIVE".equals(admin.getStatus()) || !hasAdminRole) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản không có quyền quản trị đang hoạt động."
+            );
+        }
+
+        return admin;
     }
 
     private Appointment findOwnedAppointmentForUpdate(

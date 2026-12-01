@@ -15,6 +15,7 @@ export default function Login() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -145,18 +146,30 @@ export default function Login() {
                     Mật khẩu
                   </label>
 
-                  <input
-                    id="loginPassword"
-                    type="password"
-                    className="form-control"
-                    name="password"
-                    value={form.password}
-                    onChange={handleChange}
-                    autoComplete="current-password"
-                    placeholder="Nhập mật khẩu"
-                    disabled={loading}
-                    required
-                  />
+                  <div className="input-group">
+                    <input
+                      id="loginPassword"
+                      type={showPassword ? "text" : "password"}
+                      className="form-control"
+                      name="password"
+                      value={form.password}
+                      onChange={handleChange}
+                      autoComplete="current-password"
+                      placeholder="Nhập mật khẩu"
+                      disabled={loading}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary"
+                      aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                      aria-pressed={showPassword}
+                      disabled={loading}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                    >
+                      {showPassword ? "Ẩn" : "Hiện"}
+                    </button>
+                  </div>
                 </div>
 
                 <button

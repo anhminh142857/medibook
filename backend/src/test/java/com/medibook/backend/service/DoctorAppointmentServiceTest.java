@@ -38,6 +38,7 @@ import com.medibook.backend.entity.User;
 import com.medibook.backend.repository.AppointmentRepository;
 import com.medibook.backend.repository.DoctorRepository;
 import com.medibook.backend.repository.PaymentTransactionRepository;
+import com.medibook.backend.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class DoctorAppointmentServiceTest {
@@ -55,6 +56,9 @@ class DoctorAppointmentServiceTest {
     private PaymentTransactionRepository paymentRepository;
 
     @Mock
+    private UserRepository userRepository;
+
+    @Mock
     private EmailNotificationService emailNotificationService;
 
     private DoctorAppointmentService service;
@@ -67,6 +71,7 @@ class DoctorAppointmentServiceTest {
                 appointmentRepository,
                 doctorRepository,
                 paymentRepository,
+                userRepository,
                 emailNotificationService
         );
 
@@ -100,12 +105,11 @@ class DoctorAppointmentServiceTest {
         appointment.setSlot(slot);
         appointment.setStatus("PENDING");
 
-        when(doctorRepository.findByUserEmail(DOCTOR_EMAIL))
-                .thenReturn(Optional.of(doctor));
     }
 
     @Test
     void confirmAllowsAValidSuccessfulSepayPayment() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -135,6 +139,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void getMyAppointmentsIncludesSuccessfulPaymentSummary() {
+        stubCurrentDoctor();
         when(appointmentRepository.findAllForDoctorId(22L))
                 .thenReturn(List.of(appointment));
         var payment = org.mockito.Mockito.mock(
@@ -161,6 +166,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void getMyAppointmentsMarksPendingDeposit() {
+        stubCurrentDoctor();
         when(appointmentRepository.findAllForDoctorId(22L))
                 .thenReturn(List.of(appointment));
         var payment = org.mockito.Mockito.mock(
@@ -185,6 +191,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void getMyAppointmentsMarksMissingPaymentAsNone() {
+        stubCurrentDoctor();
         when(appointmentRepository.findAllForDoctorId(22L))
                 .thenReturn(List.of(appointment));
         when(paymentRepository.findDoctorPaymentsForAppointments(
@@ -201,6 +208,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void getMyAppointmentsDoesNotTreatUnsupportedSuccessAsPaid() {
+        stubCurrentDoctor();
         when(appointmentRepository.findAllForDoctorId(22L))
                 .thenReturn(List.of(appointment));
         var payment = org.mockito.Mockito.mock(
@@ -225,6 +233,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void getMyAppointmentsMarksPaymentReviewAsNotConfirmable() {
+        stubCurrentDoctor();
         when(appointmentRepository.findAllForDoctorId(22L))
                 .thenReturn(List.of(appointment));
         var success = org.mockito.Mockito.mock(
@@ -259,6 +268,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmRejectsWhenNoSuccessfulPaymentExists() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -291,6 +301,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmRejectsCleanSuccessWhenAnotherPaymentNeedsReview() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -322,6 +333,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmAllowsAValidSuccessfulVnpayPayment() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -351,7 +363,123 @@ class DoctorAppointmentServiceTest {
     }
 
     @Test
+    void adminCanConfirmAppointmentWithSuccessfulPayment() {
+        String adminEmail = "admin@example.com";
+        User admin = new User();
+        admin.setId(1L);
+        admin.setEmail(adminEmail);
+        admin.setStatus("ACTIVE");
+        admin.getRoles().add(new Role("ROLE_ADMIN"));
+        when(userRepository.findByEmail(adminEmail))
+                .thenReturn(Optional.of(admin));
+        stubAppointmentForUpdate();
+        when(paymentRepository
+                .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
+                        APPOINTMENT_ID
+                ))
+                .thenReturn(List.of(payment(
+                        PaymentStatus.SUCCESS,
+                        false,
+                        "SEPAY"
+                )));
+        when(appointmentRepository.save(appointment))
+                .thenReturn(appointment);
+
+        var result = service.confirmAppointmentByAdmin(
+                adminEmail,
+                APPOINTMENT_ID
+        );
+
+        assertEquals("CONFIRMED", result.getStatus());
+        verify(emailNotificationService).sendAfterCommit(
+                eq("patient@example.com"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+    }
+
+    @Test
+    void adminCannotConfirmAppointmentWithoutSuccessfulPayment() {
+        String adminEmail = "admin@example.com";
+        User admin = new User();
+        admin.setId(1L);
+        admin.setEmail(adminEmail);
+        admin.setStatus("ACTIVE");
+        admin.getRoles().add(new Role("ROLE_ADMIN"));
+        when(userRepository.findByEmail(adminEmail))
+                .thenReturn(Optional.of(admin));
+        stubAppointmentForUpdate();
+        when(paymentRepository
+                .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
+                        APPOINTMENT_ID
+                ))
+                .thenReturn(List.of(payment(
+                        PaymentStatus.PENDING,
+                        false,
+                        "SEPAY"
+                )));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.confirmAppointmentByAdmin(
+                        adminEmail,
+                        APPOINTMENT_ID
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals("PENDING", appointment.getStatus());
+        verify(appointmentRepository, never()).save(appointment);
+        verifyNoNotifications();
+    }
+
+    @Test
+    void adminDoesNotRepeatConfirmationAlreadyDoneByDoctor() {
+        String adminEmail = "admin@example.com";
+        User admin = new User();
+        admin.setId(1L);
+        admin.setEmail(adminEmail);
+        admin.setStatus("ACTIVE");
+        admin.getRoles().add(new Role("ROLE_ADMIN"));
+        when(userRepository.findByEmail(adminEmail))
+                .thenReturn(Optional.of(admin));
+        appointment.setStatus("CONFIRMED");
+        stubAppointmentForUpdate();
+
+        var result = service.confirmAppointmentByAdmin(
+                adminEmail,
+                APPOINTMENT_ID
+        );
+
+        assertEquals("CONFIRMED", result.getStatus());
+        verifyNoInteractions(paymentRepository, emailNotificationService);
+        verify(appointmentRepository, never()).save(appointment);
+    }
+
+    @Test
+    void adminCannotCompleteAppointmentAsDoctor() {
+        when(doctorRepository.findByUserEmail("admin@example.com"))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.completeAppointment(
+                        "admin@example.com",
+                        APPOINTMENT_ID
+                )
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verifyNoInteractions(
+                appointmentRepository,
+                paymentRepository,
+                emailNotificationService
+        );
+    }
+
+    @Test
     void confirmRejectsSuccessfulPaymentFromUnsupportedProvider() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         when(paymentRepository
                 .findAllByAppointment_IdOrderByCreatedAtDescIdDesc(
@@ -380,6 +508,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmRejectsAppointmentOwnedByAnotherDoctor() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         appointment.setDoctor(anotherDoctor());
 
@@ -401,6 +530,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmRejectsAppointmentThatIsNotPending() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         appointment.setStatus("CANCELLED");
 
@@ -422,6 +552,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void confirmRejectsAppointmentWhoseSlotIsNotBooked() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         slot.setStatus("AVAILABLE");
 
@@ -443,6 +574,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void completeRejectsAppointmentOwnedByAnotherDoctor() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         appointment.setDoctor(anotherDoctor());
         appointment.setStatus("CONFIRMED");
@@ -465,6 +597,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void completeRejectsAppointmentThatIsNotConfirmed() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -484,6 +617,7 @@ class DoctorAppointmentServiceTest {
 
     @Test
     void completeRejectsAppointmentWhoseSlotIsNotBooked() {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         appointment.setStatus("CONFIRMED");
         slot.setStatus("AVAILABLE");
@@ -560,6 +694,7 @@ class DoctorAppointmentServiceTest {
     }
 
     private AppointmentResponse completeAt(LocalDateTime now) {
+        stubCurrentDoctor();
         stubAppointmentForUpdate();
         try (MockedStatic<LocalDateTime> localDateTime =
                      mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
@@ -571,6 +706,11 @@ class DoctorAppointmentServiceTest {
     private void stubAppointmentForUpdate() {
         when(appointmentRepository.findByIdForUpdate(APPOINTMENT_ID))
                 .thenReturn(Optional.of(appointment));
+    }
+
+    private void stubCurrentDoctor() {
+        when(doctorRepository.findByUserEmail(DOCTOR_EMAIL))
+                .thenReturn(Optional.of(appointment.getDoctor()));
     }
 
     private Doctor anotherDoctor() {

@@ -217,9 +217,11 @@ public class AdminDashboardSummaryService {
         String paymentStatus = null;
         String paymentProvider = null;
         if (payment != null) {
-            paymentStatus = payment.getStatus().name();
-            if (
-                    payment.getStatus() == PaymentStatus.PENDING
+            paymentStatus = payment.getRequiresReview()
+                    ? "REQUIRES_REVIEW"
+                    : payment.getStatus().name();
+            if (!payment.getRequiresReview()
+                    && payment.getStatus() == PaymentStatus.PENDING
                             && !payment.getExpiresAt().isAfter(now)
             ) {
                 paymentStatus = "EXPIRED";

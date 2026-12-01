@@ -109,9 +109,10 @@ export default function Navbar() {
     : isAdmin
       ? [
           { to: "/admin", label: "Tổng quan", end: true },
-          { to: "/admin/doctors", label: "Quản lý bác sĩ" },
           { to: "/admin/specialties", label: "Quản lý chuyên khoa" },
+          { to: "/admin/doctors", label: "Quản lý bác sĩ" },
           { to: "/admin/appointment-slots", label: "Quản lý khung giờ" },
+          { to: "/admin/appointments", label: "Quản lý lịch hẹn" },
         ]
       : isDoctor
         ? [

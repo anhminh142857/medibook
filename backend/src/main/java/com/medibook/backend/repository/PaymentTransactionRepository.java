@@ -57,7 +57,8 @@ public interface PaymentTransactionRepository
             select p.appointment.id as appointmentId,
                    p.status as status,
                    p.provider as provider,
-                   p.expiresAt as expiresAt
+                   p.expiresAt as expiresAt,
+                   p.requiresReview as requiresReview
             from PaymentTransaction p
             where p.appointment.id in :appointmentIds
             order by p.createdAt desc, p.id desc
@@ -78,6 +79,22 @@ public interface PaymentTransactionRepository
             """)
     List<DoctorAppointmentPaymentProjection>
     findDoctorPaymentsForAppointments(
+            @Param("appointmentIds") Collection<Long> appointmentIds
+    );
+
+    @Query("""
+            select p.appointment.id as appointmentId,
+                   p.status as status,
+                   p.provider as provider,
+                   p.amount as amount,
+                   p.expiresAt as expiresAt,
+                   p.requiresReview as requiresReview
+            from PaymentTransaction p
+            where p.appointment.id in :appointmentIds
+            order by p.appointment.id asc, p.createdAt desc, p.id desc
+            """)
+    List<AdminAppointmentPaymentProjection>
+    findAdminPaymentsForAppointments(
             @Param("appointmentIds") Collection<Long> appointmentIds
     );
 
@@ -158,6 +175,8 @@ public interface PaymentTransactionRepository
         String getProvider();
 
         LocalDateTime getExpiresAt();
+
+        boolean getRequiresReview();
     }
 
     interface DoctorAppointmentPaymentProjection {
@@ -168,6 +187,20 @@ public interface PaymentTransactionRepository
         String getProvider();
 
         Long getAmount();
+
+        boolean getRequiresReview();
+    }
+
+    interface AdminAppointmentPaymentProjection {
+        Long getAppointmentId();
+
+        PaymentStatus getStatus();
+
+        String getProvider();
+
+        Long getAmount();
+
+        LocalDateTime getExpiresAt();
 
         boolean getRequiresReview();
     }
