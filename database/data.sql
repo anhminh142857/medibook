@@ -3,7 +3,6 @@
 -- Chỉ chạy trên database medibook_demo còn trống, các bảng đã được Hibernate tạo sẵn.
 -- CẢNH BÁO: Không chạy trên database có dữ liệu thật; script không xóa dữ liệu cũ.
 SET NAMES utf8mb4;
-USE medibook_demo;
 
 INSERT INTO roles (id, name) VALUES
 (1, 'ROLE_ADMIN'),
@@ -118,6 +117,34 @@ INSERT INTO appointment_slots (id, doctor_id, slot_date, start_time, end_time, s
 (181,19,'2026-11-27','08:00:00','09:00:00','AVAILABLE'), (182,19,'2026-11-27','13:00:00','14:00:00','AVAILABLE'), (183,19,'2026-11-30','09:00:00','10:00:00','AVAILABLE'), (184,19,'2026-11-30','14:00:00','15:00:00','AVAILABLE'), (185,19,'2026-12-02','10:00:00','11:00:00','AVAILABLE'), (186,19,'2026-12-02','15:00:00','16:00:00','AVAILABLE'), (187,19,'2026-12-03','08:00:00','09:00:00','AVAILABLE'), (188,19,'2026-12-03','13:00:00','14:00:00','AVAILABLE'), (189,19,'2026-12-04','09:00:00','10:00:00','AVAILABLE'), (190,19,'2026-12-04','14:00:00','15:00:00','AVAILABLE'),
 (191,20,'2026-11-27','08:00:00','09:00:00','AVAILABLE'), (192,20,'2026-11-27','13:00:00','14:00:00','AVAILABLE'), (193,20,'2026-11-30','09:00:00','10:00:00','AVAILABLE'), (194,20,'2026-11-30','14:00:00','15:00:00','AVAILABLE'), (195,20,'2026-12-02','10:00:00','11:00:00','AVAILABLE'), (196,20,'2026-12-02','15:00:00','16:00:00','AVAILABLE'), (197,20,'2026-12-03','08:00:00','09:00:00','AVAILABLE'), (198,20,'2026-12-03','13:00:00','14:00:00','AVAILABLE'), (199,20,'2026-12-04','09:00:00','10:00:00','AVAILABLE'), (200,20,'2026-12-04','14:00:00','15:00:00','AVAILABLE');
 
+INSERT INTO appointment_slots (doctor_id, slot_date, start_time, end_time, status)
+WITH RECURSIVE slot_dates (slot_date) AS (
+    SELECT CAST('2026-12-02' AS DATE)
+    UNION ALL
+    SELECT slot_date + INTERVAL 1 DAY
+    FROM slot_dates
+    WHERE slot_date < CAST('2026-12-31' AS DATE)
+),
+slot_times (start_time, end_time) AS (
+    SELECT CAST('08:00:00' AS TIME), CAST('09:00:00' AS TIME)
+    UNION ALL SELECT CAST('09:00:00' AS TIME), CAST('10:00:00' AS TIME)
+    UNION ALL SELECT CAST('10:00:00' AS TIME), CAST('11:00:00' AS TIME)
+    UNION ALL SELECT CAST('13:00:00' AS TIME), CAST('14:00:00' AS TIME)
+    UNION ALL SELECT CAST('14:00:00' AS TIME), CAST('15:00:00' AS TIME)
+    UNION ALL SELECT CAST('15:00:00' AS TIME), CAST('16:00:00' AS TIME)
+)
+SELECT d.id, days.slot_date, times.start_time, times.end_time, 'AVAILABLE'
+FROM doctors AS d
+CROSS JOIN slot_dates AS days
+CROSS JOIN slot_times AS times
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM appointment_slots AS existing_slot
+    WHERE existing_slot.doctor_id = d.id
+      AND existing_slot.slot_date = days.slot_date
+      AND existing_slot.start_time = times.start_time
+);
+
 INSERT INTO appointments (id, patient_id, doctor_id, slot_id, status, created_at) VALUES
 (1,22,1,1,'PENDING','2026-11-26 07:00:00'),
 (2,23,2,11,'PENDING','2026-11-26 07:10:00'),
@@ -182,6 +209,6 @@ ALTER TABLE roles AUTO_INCREMENT = 4;
 ALTER TABLE users AUTO_INCREMENT = 42;
 ALTER TABLE specialties AUTO_INCREMENT = 11;
 ALTER TABLE doctors AUTO_INCREMENT = 21;
-ALTER TABLE appointment_slots AUTO_INCREMENT = 201;
+ALTER TABLE appointment_slots AUTO_INCREMENT = 3681;
 ALTER TABLE appointments AUTO_INCREMENT = 30;
 ALTER TABLE payment_transactions AUTO_INCREMENT = 26;
