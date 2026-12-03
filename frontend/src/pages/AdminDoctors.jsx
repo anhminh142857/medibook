@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import {
   createDoctor,
+  deleteDoctor,
   getDoctors,
   updateDoctor,
 } from "../api/doctorApi";
@@ -26,6 +27,7 @@ export default function AdminDoctors() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
@@ -107,10 +109,46 @@ export default function AdminDoctors() {
     setSuccess("");
   }
 
+  async function handleDelete(doctor) {
+    if (saving || linking || deletingId !== null) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Bạn có chắc muốn xóa bác sĩ "${doctor.fullName}"?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setDeletingId(doctor.id);
+
+    try {
+      await deleteDoctor(doctor.id);
+
+      if (editingId === doctor.id) {
+        resetForm();
+      }
+      if (selectedDoctor?.id === doctor.id) {
+        closeLinkForm();
+      }
+
+      setSuccess(`Đã xóa bác sĩ "${doctor.fullName}".`);
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setError(err.message || "Không xóa được bác sĩ.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (saving || linking) {
+    if (saving || linking || deletingId !== null) {
       return;
     }
 
@@ -189,7 +227,12 @@ export default function AdminDoctors() {
   async function handleLinkAccount(event) {
     event.preventDefault();
 
-    if (!selectedDoctor || linking || saving) {
+    if (
+      !selectedDoctor ||
+      linking ||
+      saving ||
+      deletingId !== null
+    ) {
       return;
     }
 
@@ -236,7 +279,7 @@ export default function AdminDoctors() {
     }
   }
 
-  const busy = saving || linking;
+  const busy = saving || linking || deletingId !== null;
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase("vi");
   const filteredDoctors = doctors.filter((doctor) => {
     return (
@@ -518,6 +561,17 @@ export default function AdminDoctors() {
                                     onClick={() => handleEdit(doctor)}
                                   >
                                     Sửa
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-danger"
+                                    disabled={busy}
+                                    onClick={() => handleDelete(doctor)}
+                                  >
+                                    {deletingId === doctor.id
+                                      ? "Đang xóa..."
+                                      : "Xóa"}
                                   </button>
 
                                   <button

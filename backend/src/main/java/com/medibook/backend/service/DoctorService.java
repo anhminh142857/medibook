@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,8 @@ import com.medibook.backend.dto.DoctorRequest;
 import com.medibook.backend.dto.DoctorResponse;
 import com.medibook.backend.entity.Doctor;
 import com.medibook.backend.entity.Specialty;
+import com.medibook.backend.repository.AppointmentRepository;
+import com.medibook.backend.repository.AppointmentSlotRepository;
 import com.medibook.backend.repository.DoctorRepository;
 import com.medibook.backend.repository.SpecialtyRepository;
 
@@ -22,13 +25,19 @@ public class DoctorService {
     private static final Logger log =
             LoggerFactory.getLogger(DoctorService.class);
 
+    private final AppointmentRepository appointmentRepository;
+    private final AppointmentSlotRepository appointmentSlotRepository;
     private final DoctorRepository doctorRepository;
     private final SpecialtyRepository specialtyRepository;
 
     public DoctorService(
+            AppointmentRepository appointmentRepository,
+            AppointmentSlotRepository appointmentSlotRepository,
             DoctorRepository doctorRepository,
             SpecialtyRepository specialtyRepository
     ) {
+        this.appointmentRepository = appointmentRepository;
+        this.appointmentSlotRepository = appointmentSlotRepository;
         this.doctorRepository = doctorRepository;
         this.specialtyRepository = specialtyRepository;
     }
@@ -82,6 +91,40 @@ public class DoctorService {
         );
 
         return toResponse(savedDoctor);
+    }
+
+    @Transactional
+    public void deleteDoctor(Long id) {
+        Doctor doctor = doctorRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy bác sĩ có ID " + id + "."
+                ));
+
+        if (appointmentRepository.existsByDoctor_Id(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Bác sĩ đã có lịch hẹn, không thể xóa."
+            );
+        }
+
+        try {
+            appointmentSlotRepository.deleteByDoctor_Id(id);
+            doctorRepository.delete(doctor);
+            doctorRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Bác sĩ đã có lịch hẹn, không thể xóa.",
+                    exception
+            );
+        }
+
+        log.info(
+                "Da xoa bac si: id={}, fullName={}",
+                id,
+                doctor.getFullName()
+        );
     }
 
     private Specialty findSpecialty(Long specialtyId) {

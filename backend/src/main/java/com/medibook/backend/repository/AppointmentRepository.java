@@ -18,6 +18,10 @@ import jakarta.persistence.LockModeType;
 public interface AppointmentRepository
         extends JpaRepository<Appointment, Long> {
 
+    boolean existsByDoctor_Id(Long doctorId);
+
+    boolean existsBySlot_Id(Long slotId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select appointment

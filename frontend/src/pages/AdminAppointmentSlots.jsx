@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { getDoctors } from "../api/doctorApi";
 import {
   createAppointmentSlot,
+  deleteAppointmentSlot,
   getAppointmentSlots,
+  updateAppointmentSlot,
 } from "../api/adminAppointmentSlotApi";
 
 const EMPTY_FORM = {
@@ -76,6 +78,7 @@ export default function AdminAppointmentSlots() {
   const [doctors, setDoctors] = useState([]);
   const [slots, setSlots] = useState([]);
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [editingId, setEditingId] = useState(null);
 
   const [filterDoctorId, setFilterDoctorId] = useState("");
   const [filterFromDate, setFilterFromDate] = useState(getLocalDateValue);
@@ -84,6 +87,7 @@ export default function AdminAppointmentSlots() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [success, setSuccess] = useState("");
@@ -136,10 +140,72 @@ export default function AdminAppointmentSlots() {
     }));
   }
 
+  function resetForm() {
+    setForm({ ...EMPTY_FORM });
+    setEditingId(null);
+  }
+
+  function handleEdit(slot) {
+    setEditingId(slot.id);
+    setForm({
+      doctorId: String(slot.doctorId),
+      slotDate: slot.slotDate || "",
+      startTime: slot.startTime || "",
+      endTime: slot.endTime || "",
+    });
+    setError("");
+    setSuccess("");
+  }
+
+  function handleCancelEdit() {
+    resetForm();
+    setError("");
+    setSuccess("");
+  }
+
+  async function handleDelete(slot) {
+    if (saving || deletingId !== null) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Bạn có chắc muốn xóa khung giờ của ${slot.doctorName}, ngày ` +
+        `${formatDate(slot.slotDate)}, ${formatTime(slot.startTime)}–` +
+        `${formatTime(slot.endTime)}?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setDeletingId(slot.id);
+
+    try {
+      await deleteAppointmentSlot(slot.id);
+
+      if (editingId === slot.id) {
+        resetForm();
+      }
+
+      setSuccess(
+        `Đã xóa khung giờ ${formatTime(slot.startTime)}–${formatTime(
+          slot.endTime
+        )}, ngày ${formatDate(slot.slotDate)} của ${slot.doctorName}.`
+      );
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setError(err.message || "Không xóa được khung giờ.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (saving) {
+    if (saving || deletingId !== null) {
       return;
     }
 
@@ -178,38 +244,61 @@ export default function AdminAppointmentSlots() {
     setSaving(true);
 
     try {
-      const savedSlot = await createAppointmentSlot({
-        doctorId,
-        slotDate: form.slotDate,
-        startTime: form.startTime,
-        endTime: form.endTime,
-      });
+      if (editingId !== null) {
+        const updatedSlot = await updateAppointmentSlot(editingId, {
+          slotDate: form.slotDate,
+          startTime: form.startTime,
+          endTime: form.endTime,
+        });
 
-      setSlots((previous) =>
-        sortSlots([...previous, savedSlot])
-      );
+        resetForm();
+        setSuccess(
+          `Đã cập nhật khung giờ ${formatTime(
+            updatedSlot.startTime
+          )}–${formatTime(updatedSlot.endTime)}, ngày ${formatDate(
+            updatedSlot.slotDate
+          )} của ${updatedSlot.doctorName}.`
+        );
+        setReloadKey((value) => value + 1);
+      } else {
+        const savedSlot = await createAppointmentSlot({
+          doctorId,
+          slotDate: form.slotDate,
+          startTime: form.startTime,
+          endTime: form.endTime,
+        });
 
-      // Giữ bác sĩ và ngày để thuận tiện nhập khung giờ kế tiếp.
-      setForm((previous) => ({
-        ...previous,
-        startTime: "",
-        endTime: "",
-      }));
+        setSlots((previous) =>
+          sortSlots([...previous, savedSlot])
+        );
 
-      // Hiện khung giờ vừa tạo trong danh sách bên phải.
-      setFilterDoctorId(String(doctorId));
-      setFilterFromDate(savedSlot.slotDate);
-      setFilterStatus("");
+        // Giữ bác sĩ và ngày để thuận tiện nhập khung giờ kế tiếp.
+        setForm((previous) => ({
+          ...previous,
+          startTime: "",
+          endTime: "",
+        }));
 
-      setSuccess(
-        `Đã tạo khung giờ ${formatTime(savedSlot.startTime)}–${formatTime(
-          savedSlot.endTime
-        )}, ngày ${formatDate(savedSlot.slotDate)} cho ${
-          savedSlot.doctorName
-        }.`
-      );
+        // Hiện khung giờ vừa tạo trong danh sách bên phải.
+        setFilterDoctorId(String(doctorId));
+        setFilterFromDate(savedSlot.slotDate);
+        setFilterStatus("");
+
+        setSuccess(
+          `Đã tạo khung giờ ${formatTime(savedSlot.startTime)}–${formatTime(
+            savedSlot.endTime
+          )}, ngày ${formatDate(savedSlot.slotDate)} cho ${
+            savedSlot.doctorName
+          }.`
+        );
+      }
     } catch (err) {
-      setError(err.message || "Không tạo được khung giờ.");
+      setError(
+        err.message ||
+          (editingId !== null
+            ? "Không cập nhật được khung giờ."
+            : "Không tạo được khung giờ.")
+      );
     } finally {
       setSaving(false);
     }
@@ -299,7 +388,9 @@ export default function AdminAppointmentSlots() {
             <div className="card shadow-sm">
               <div className="card-body">
                 <h2 className="h5 fw-bold mb-3">
-                  Tạo khung giờ khám
+                  {editingId !== null
+                    ? "Sửa khung giờ"
+                    : "Tạo khung giờ khám"}
                 </h2>
 
                 {doctors.length === 0 && (
@@ -314,7 +405,9 @@ export default function AdminAppointmentSlots() {
 
                 <form onSubmit={handleSubmit}>
                   <fieldset
-                    disabled={saving || doctors.length === 0}
+                    disabled={
+                      saving || deletingId !== null || doctors.length === 0
+                    }
                   >
                     <div className="mb-3">
                       <label
@@ -330,6 +423,7 @@ export default function AdminAppointmentSlots() {
                         className="form-select"
                         value={form.doctorId}
                         onChange={handleChange}
+                        disabled={editingId !== null}
                         required
                       >
                         <option value="">
@@ -418,8 +512,23 @@ export default function AdminAppointmentSlots() {
                       type="submit"
                       className="btn btn-primary"
                     >
-                      {saving ? "Đang tạo..." : "Tạo khung giờ"}
+                      {saving
+                        ? editingId !== null
+                          ? "Đang cập nhật..."
+                          : "Đang tạo..."
+                        : editingId !== null
+                          ? "Cập nhật"
+                          : "Tạo khung giờ"}
                     </button>
+                    {editingId !== null && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary ms-2"
+                        onClick={handleCancelEdit}
+                      >
+                        Hủy sửa
+                      </button>
+                    )}
                   </fieldset>
                 </form>
               </div>
@@ -544,6 +653,7 @@ export default function AdminAppointmentSlots() {
                           <th scope="col">Ngày khám</th>
                           <th scope="col">Giờ khám</th>
                           <th scope="col">Trạng thái</th>
+                          <th scope="col">Thao tác</th>
                         </tr>
                       </thead>
 
@@ -564,6 +674,40 @@ export default function AdminAppointmentSlots() {
                             </td>
                             <td>
                               <StatusBadge status={slot.status} />
+                            </td>
+                            <td>
+                              {slot.status === "AVAILABLE" ? (
+                                <div className="d-flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-primary"
+                                    disabled={
+                                      saving || deletingId !== null
+                                    }
+                                    onClick={() => handleEdit(slot)}
+                                  >
+                                    Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-danger"
+                                    disabled={
+                                      saving || deletingId !== null
+                                    }
+                                    onClick={() => handleDelete(slot)}
+                                  >
+                                    {deletingId === slot.id
+                                      ? "Đang xóa..."
+                                      : "Xóa"}
+                                  </button>
+                                </div>
+                              ) : slot.status === "BOOKED" ? (
+                                <span className="small text-muted">
+                                  Khung giờ đã có lịch hẹn
+                                </span>
+                              ) : (
+                                "—"
+                              )}
                             </td>
                           </tr>
                         ))}

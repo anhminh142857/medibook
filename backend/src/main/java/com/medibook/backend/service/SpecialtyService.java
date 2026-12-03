@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.medibook.backend.dto.SpecialtyRequest;
 import com.medibook.backend.dto.SpecialtyResponse;
 import com.medibook.backend.entity.Specialty;
+import com.medibook.backend.repository.DoctorRepository;
 import com.medibook.backend.repository.SpecialtyRepository;
 
 @Service
@@ -21,9 +22,14 @@ public class SpecialtyService {
     private static final Logger log =
             LoggerFactory.getLogger(SpecialtyService.class);
 
+    private final DoctorRepository doctorRepository;
     private final SpecialtyRepository specialtyRepository;
 
-    public SpecialtyService(SpecialtyRepository specialtyRepository) {
+    public SpecialtyService(
+            DoctorRepository doctorRepository,
+            SpecialtyRepository specialtyRepository
+    ) {
+        this.doctorRepository = doctorRepository;
         this.specialtyRepository = specialtyRepository;
     }
 
@@ -75,6 +81,13 @@ public class SpecialtyService {
     @Transactional
     public void deleteSpecialty(Long id) {
         Specialty specialty = findSpecialty(id);
+
+        if (doctorRepository.existsBySpecialty_Id(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Chuyên khoa đang có bác sĩ, không thể xóa."
+            );
+        }
 
         try {
             specialtyRepository.delete(specialty);

@@ -4,8 +4,11 @@ import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,5 +48,27 @@ public class AppointmentSlotController {
                 appointmentSlotService.createSlot(request);
 
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<AppointmentSlotResponse> updateSlot(
+            @PathVariable("id") Long id,
+            @RequestBody AppointmentSlotRequest request
+    ) {
+        AppointmentSlotResponse response =
+                appointmentSlotService.updateSlot(id, request);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<Void> deleteSlot(
+            @PathVariable("id") Long id
+    ) {
+        appointmentSlotService.deleteSlot(id);
+
+        return ResponseEntity.noContent().build();
     }
 }

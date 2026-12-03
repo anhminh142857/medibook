@@ -95,3 +95,9 @@ export async function updateDoctor(id, payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function deleteDoctor(id) {
+  return sendRequest(`/${id}`, {
+    method: "DELETE",
+  });
+}

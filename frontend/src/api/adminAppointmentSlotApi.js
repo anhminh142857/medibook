@@ -88,3 +88,19 @@ export async function createAppointmentSlot(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function updateAppointmentSlot(id, payload) {
+  return sendRequest(`/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAppointmentSlot(id) {
+  return sendRequest(`/${id}`, {
+    method: "DELETE",
+  });
+}
