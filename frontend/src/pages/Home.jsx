@@ -349,7 +349,7 @@ export default function Home() {
         )}
       </section>
 
-      <section className="mb-5">
+      <section className="mb-0">
         <div className="catalog-section-heading">
           <div>
             <h2 className="h3">
@@ -379,30 +379,6 @@ export default function Home() {
           </div>
         )}
       </section>
-
-      {!patient && (
-        <section className="mb-3">
-          <h2 className="h3 mb-4">Đặt lịch qua ba bước</h2>
-
-          <div className="row g-4">
-            {[
-              ["01", "Chọn bác sĩ", "Tìm bác sĩ theo chuyên khoa và thông tin giới thiệu."],
-              ["02", "Chọn giờ khám", "Chọn ngày khám và khung giờ còn trống."],
-              ["03", "Theo dõi lịch hẹn", "Đăng nhập để đặt lịch và xem trạng thái xử lý."],
-            ].map(([step, title, description]) => (
-              <div className="col-md-4" key={step}>
-                <div className="card h-100">
-                  <div className="card-body">
-                    <span className="step-number">{step}</span>
-                    <h3 className="h5 mt-3">{title}</h3>
-                    <p className="text-muted mb-0">{description}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </main>
   );
 }

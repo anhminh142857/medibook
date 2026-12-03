@@ -430,6 +430,11 @@ export default function SepayPaymentPanel({
       payment.provider !== "SEPAY" && isActivePending(payment, now)
   );
   const hasSuccessfulPayment = successfulPayments.length > 0;
+  const appointmentStatusLabel =
+    hasSuccessfulPayment && appointment.status === "PENDING_PAYMENT"
+      ? "Chờ bác sĩ xác nhận"
+      : APPOINTMENT_STATUS_LABELS[appointment.status] ||
+        appointment.status;
   const canCreateSepay =
     appointment.status === "PENDING_PAYMENT" &&
     !hasReview &&
@@ -452,17 +457,18 @@ export default function SepayPaymentPanel({
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
           <h3 className="h6 mb-1">
-            {appointment.status === "PENDING_PAYMENT"
+            {appointment.status === "PENDING_PAYMENT" &&
+            !hasSuccessfulPayment
               ? "Chọn phương thức đặt cọc"
               : "Thanh toán lịch hẹn"}
           </h3>
-          <p className="small mb-0">
-            Trạng thái lịch:{" "}
-            <strong>
-              {APPOINTMENT_STATUS_LABELS[appointment.status] ||
-                appointment.status}
-            </strong>
-          </p>
+          {!(hasSuccessfulPayment &&
+            appointment.status === "PENDING_PAYMENT") && (
+            <p className="small mb-0">
+              Trạng thái lịch:{" "}
+              <strong>{appointmentStatusLabel}</strong>
+            </p>
+          )}
         </div>
 
         <button
@@ -507,8 +513,7 @@ export default function SepayPaymentPanel({
                 appointment.status === "PENDING"
                   ? " Lịch vẫn đang chờ bác sĩ xác nhận."
                   : ` Trạng thái lịch hiện tại: ${
-                      APPOINTMENT_STATUS_LABELS[appointment.status] ||
-                      appointment.status
+                        appointmentStatusLabel
                     }.`
               }`
             : hasSuccessfulVnpayPayment
@@ -516,8 +521,7 @@ export default function SepayPaymentPanel({
                   appointment.status === "PENDING"
                     ? " Lịch vẫn đang chờ bác sĩ xác nhận."
                     : ` Trạng thái lịch hiện tại: ${
-                        APPOINTMENT_STATUS_LABELS[appointment.status] ||
-                        appointment.status
+                          appointmentStatusLabel
                       }.`
                 }`
               : "Đã thanh toán qua cổng khác. Lịch không thể tiếp tục thanh toán; vui lòng liên hệ phòng khám."}
@@ -616,10 +620,13 @@ export default function SepayPaymentPanel({
 
           <fieldset className="mb-3">
             <legend className="form-label">Phương thức đặt cọc</legend>
-            <div className="d-flex flex-wrap gap-3">
-              <label className="form-check">
+            <div className="payment-provider-options">
+              <label
+                className={`payment-provider-option ${
+                  selectedProvider === "VNPAY" ? "selected" : ""
+                }`}
+              >
                 <input
-                  className="form-check-input"
                   type="radio"
                   name={`payment-provider-${appointment.id}`}
                   value="VNPAY"
@@ -627,11 +634,22 @@ export default function SepayPaymentPanel({
                   onChange={() => setSelectedProvider("VNPAY")}
                   disabled={creating || creatingVnpay}
                 />
-                <span className="form-check-label">VNPAY</span>
+                <span className="payment-provider-option-content">
+                  <strong>VNPay</strong>
+                  <small>Thanh toán trực tuyến qua VNPay</small>
+                  {selectedProvider === "VNPAY" && (
+                    <span className="payment-provider-selected">
+                      Đã chọn
+                    </span>
+                  )}
+                </span>
               </label>
-              <label className="form-check">
+              <label
+                className={`payment-provider-option ${
+                  selectedProvider === "SEPAY" ? "selected" : ""
+                }`}
+              >
                 <input
-                  className="form-check-input"
                   type="radio"
                   name={`payment-provider-${appointment.id}`}
                   value="SEPAY"
@@ -639,8 +657,14 @@ export default function SepayPaymentPanel({
                   onChange={() => setSelectedProvider("SEPAY")}
                   disabled={creating || creatingVnpay}
                 />
-                <span className="form-check-label">
-                  SePay (chuyển khoản ngân hàng)
+                <span className="payment-provider-option-content">
+                  <strong>SePay</strong>
+                  <small>Chuyển khoản ngân hàng bằng SePay</small>
+                  {selectedProvider === "SEPAY" && (
+                    <span className="payment-provider-selected">
+                      Đã chọn
+                    </span>
+                  )}
                 </span>
               </label>
             </div>

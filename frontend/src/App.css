@@ -41,6 +41,56 @@
   white-space: nowrap;
 }
 
+.payment-provider-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payment-provider-option {
+  display: flex;
+  min-height: 92px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--medibook-border);
+  border-radius: 12px;
+  background: var(--medibook-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.payment-provider-option.selected {
+  border-color: var(--medibook-primary);
+  background: var(--medibook-primary-soft);
+  box-shadow: 0 0 0 2px rgba(var(--medibook-primary-rgb), 0.12);
+}
+
+.payment-provider-option input {
+  flex: 0 0 auto;
+  margin-top: 5px;
+}
+
+.payment-provider-option-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.payment-provider-option-content small {
+  color: #64748b;
+}
+
+.payment-provider-selected {
+  color: var(--medibook-primary-dark);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
 .app-content .table td {
   vertical-align: middle;
 }
@@ -277,6 +327,15 @@
   color: #0d6efd;
   font-size: 2rem;
   font-weight: 600;
+}
+
+.catalog-specialty-symbol {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.booking-slot-booked {
+  opacity: 0.75;
 }
 
 .doctor-avatar {
@@ -1060,6 +1119,10 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
   gap: 16px;
 }
 
+.admin-dashboard > .dashboard-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .stat-card {
   display: flex;
   min-width: 0;
@@ -1470,7 +1533,7 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
 }
 
 .admin-summary-stats {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .admin-summary-money {
@@ -1565,7 +1628,45 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
 }
 
 .admin-recent-appointments {
-  min-width: 860px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.admin-recent-table-wrap {
+  overflow-x: hidden;
+}
+
+.admin-recent-appointments th,
+.admin-recent-appointments td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-recent-appointments .badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-recent-appointments th:nth-child(1) {
+  width: 7%;
+}
+
+.admin-recent-appointments th:nth-child(2),
+.admin-recent-appointments th:nth-child(3) {
+  width: 19%;
+}
+
+.admin-recent-appointments th:nth-child(4) {
+  width: 17%;
+}
+
+.admin-recent-appointments th:nth-child(5),
+.admin-recent-appointments th:nth-child(6) {
+  width: 19.5%;
 }
 
 .admin-payment-provider {
@@ -1573,6 +1674,13 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
   margin-top: 4px;
   color: #64748b;
   font-size: 0.875rem;
+}
+
+.admin-recent-appointments .admin-payment-provider {
+  display: inline;
+  margin-top: 0;
+  margin-left: 6px;
+  white-space: nowrap;
 }
 
 .appointment-status-tabs {
@@ -1660,12 +1768,33 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
   .dashboard-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .doctor-dashboard .doctor-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .admin-dashboard > .dashboard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-dashboard .admin-summary-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 767.98px) {
   .dashboard-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+
+  .admin-dashboard > .dashboard-stats,
+  .admin-dashboard .admin-summary-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .doctor-dashboard .doctor-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stat-card {
@@ -1747,6 +1876,63 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
     padding: 12px !important;
     border: 0 !important;
   }
+
+  .admin-recent-table-wrap {
+    overflow: visible;
+  }
+
+  .admin-recent-appointments {
+    display: block;
+    margin-bottom: 0;
+  }
+
+  .admin-recent-appointments thead {
+    display: none;
+  }
+
+  .admin-recent-appointments tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  .admin-recent-appointments tbody tr {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--medibook-border);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(23, 43, 77, 0.05);
+  }
+
+  .admin-recent-appointments tbody td {
+    display: grid;
+    grid-template-columns: minmax(105px, 34%) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid #edf0f4;
+    text-align: left;
+  }
+
+  .admin-recent-appointments tbody td::before {
+    color: #475569;
+    content: attr(data-label);
+    font-weight: 650;
+  }
+
+  .admin-recent-appointments tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-recent-appointments .badge {
+    justify-self: start;
+  }
+
+  .payment-provider-options {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 575.98px) {
@@ -1787,6 +1973,22 @@ main:has(#doctor-full-name) .table td:nth-child(2) .small {
 
   .upcoming-item .status-badge {
     font-size: 0.875rem;
+  }
+
+  .doctor-dashboard .doctor-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .doctor-dashboard .doctor-stats > .stat-card {
+    display: flex;
+  }
+
+  .doctor-dashboard .doctor-today-panel {
+    height: fit-content;
+  }
+
+  .doctor-dashboard .doctor-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -180,6 +180,19 @@ export default function MyAppointments() {
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(0);
   const loadControllerRef = useRef(null);
+  const knownSuccessfulPaymentsRef = useRef(new Set());
+  const refreshedAppointmentsForPaymentRef = useRef(new Set());
+
+  const requestAppointmentRefreshAfterPayment = useCallback(
+    (appointmentId) => {
+      const key = String(appointmentId);
+      if (refreshedAppointmentsForPaymentRef.current.has(key)) return;
+
+      refreshedAppointmentsForPaymentRef.current.add(key);
+      setReloadKey((current) => current + 1);
+    },
+    []
+  );
 
   useEffect(() => {
     const updateTime = () => setNow(Date.now());
@@ -225,6 +238,25 @@ export default function MyAppointments() {
         if (active) {
           setAppointments(data);
           setPaymentsByAppointment(Object.fromEntries(paymentEntries));
+          knownSuccessfulPaymentsRef.current = new Set(
+            paymentEntries
+              .filter(([, payments]) =>
+                payments.some((payment) => payment.status === "SUCCESS")
+              )
+              .map(([appointmentId]) => appointmentId)
+          );
+          const appointmentsById = new Map(
+            data.map((appointment) => [String(appointment.id), appointment])
+          );
+          paymentEntries.forEach(([appointmentId, payments]) => {
+            if (
+              appointmentsById.get(appointmentId)?.status ===
+                "PENDING_PAYMENT" &&
+              payments.some((payment) => payment.status === "SUCCESS")
+            ) {
+              requestAppointmentRefreshAfterPayment(appointmentId);
+            }
+          });
           const requestedPayment = searchParams.get("payment");
           if (/^[1-9]\d*$/.test(requestedPayment || "")) {
             setPaymentAppointmentId(Number(requestedPayment));
@@ -250,7 +282,7 @@ export default function MyAppointments() {
         loadControllerRef.current = null;
       }
     };
-  }, [reloadKey]);
+  }, [reloadKey, requestAppointmentRefreshAfterPayment]);
 
   useEffect(() => {
     function handleAuthChange() {
@@ -299,12 +331,25 @@ export default function MyAppointments() {
 
   const updateAppointmentPayments = useCallback(
     (appointmentId, payments) => {
+      const key = String(appointmentId);
+      const hasSuccessfulPayment =
+        Array.isArray(payments) &&
+        payments.some((payment) => payment.status === "SUCCESS");
+
       setPaymentsByAppointment((current) => ({
         ...current,
-        [String(appointmentId)]: payments,
+        [key]: payments,
       }));
+
+      if (
+        hasSuccessfulPayment &&
+        !knownSuccessfulPaymentsRef.current.has(key)
+      ) {
+        knownSuccessfulPaymentsRef.current.add(key);
+        requestAppointmentRefreshAfterPayment(key);
+      }
     },
-    []
+    [requestAppointmentRefreshAfterPayment]
   );
 
   async function handleCancel(appointment) {

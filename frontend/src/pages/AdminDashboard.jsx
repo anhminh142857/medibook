@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  confirmAdminAppointment,
-  getAdminDashboardSummary,
-} from "../api/adminDashboardApi";
+import { getAdminDashboardSummary } from "../api/adminDashboardApi";
 import { getDoctors } from "../api/doctorApi";
 import { getSpecialties } from "../api/specialtyApi";
 import { getAppointmentSlots } from "../api/adminAppointmentSlotApi";
@@ -39,6 +36,31 @@ function getDateRange(dayCount) {
   const fromDate = new Date(`${to}T00:00:00Z`);
   fromDate.setUTCDate(fromDate.getUTCDate() - dayCount + 1);
   return { from: getDateKey(fromDate), to };
+}
+
+function getDailyAppointmentDates(from, to) {
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+
+  if (
+    !Number.isFinite(start.getTime()) ||
+    !Number.isFinite(end.getTime()) ||
+    start > end
+  ) {
+    return [];
+  }
+
+  const latestStart = new Date(end);
+  latestStart.setUTCDate(latestStart.getUTCDate() - 13);
+  const cursor = start < latestStart ? latestStart : start;
+  const dates = [];
+
+  while (cursor <= end) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  return dates;
 }
 
 function formatMetric(value) {
@@ -146,13 +168,6 @@ function readAdminName() {
   }
 }
 
-function getSlotTime(slot) {
-  if (!slot.slotDate) return Number.NaN;
-  return new Date(
-    `${slot.slotDate}T${slot.startTime || "00:00"}`
-  ).getTime();
-}
-
 function EmptyState({ children }) {
   return (
     <div className="empty-state">
@@ -172,9 +187,6 @@ export default function AdminDashboard() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState("");
   const [summaryReloadKey, setSummaryReloadKey] = useState(0);
-  const [confirmingAppointmentId, setConfirmingAppointmentId] = useState(null);
-  const [appointmentActionMessage, setAppointmentActionMessage] = useState("");
-  const [appointmentActionError, setAppointmentActionError] = useState("");
   const today = new Date();
   const summaryRange = getDateRange(summaryRangeDays);
 
@@ -257,40 +269,24 @@ export default function AdminDashboard() {
   const doctors = data?.doctors || [];
   const specialties = data?.specialties || [];
   const slots = data?.slots || [];
-  const availableSlots = slots.filter((slot) => slot.status === "AVAILABLE");
-  const bookedSlots = slots.filter((slot) => slot.status === "BOOKED");
   const now = today.getTime();
   const sevenDaysFromNow = now + 7 * 24 * 60 * 60 * 1000;
-  const availableSlotsInNextSevenDays = slots.filter((slot) => {
-    const startsAt = getSlotTime(slot);
+  const isInNextSevenDays = (slot) => {
+    if (!slot.slotDate) return false;
+    const startsAt = new Date(
+      `${slot.slotDate}T${slot.startTime || "00:00"}`
+    ).getTime();
     return (
-      slot.status === "AVAILABLE" &&
       Number.isFinite(startsAt) &&
       startsAt >= now &&
       startsAt <= sevenDaysFromNow
     );
-  });
-  const availablePercent = slots.length
-    ? Math.round((availableSlots.length / slots.length) * 100)
-    : 0;
-  const bookedPercent = slots.length
-    ? Math.round((bookedSlots.length / slots.length) * 100)
-    : 0;
-
-  const specialtyCounts = new Map();
-  doctors.forEach((doctor) => {
-    const specialty = doctor.specialtyName || "Chưa phân chuyên khoa";
-    specialtyCounts.set(
-      specialty,
-      (specialtyCounts.get(specialty) || 0) + 1
-    );
-  });
-  const doctorsBySpecialty = [...specialtyCounts.entries()].sort(
-    (first, second) => second[1] - first[1] || first[0].localeCompare(second[0], "vi")
+  };
+  const availableSlotsInNextSevenDays = slots.filter(
+    (slot) => slot.status === "AVAILABLE" && isInNextSevenDays(slot)
   );
-  const maxSpecialtyCount = Math.max(
-    1,
-    ...doctorsBySpecialty.map(([, count]) => count)
+  const bookedSlotsInNextSevenDays = slots.filter(
+    (slot) => slot.status === "BOOKED" && isInNextSevenDays(slot)
   );
   const appointmentCounts = summary?.appointmentCounts;
   const paymentSummary = summary?.payment;
@@ -299,26 +295,37 @@ export default function AdminDashboard() {
         (row) => row && typeof row === "object"
       )
     : null;
-  const maxDailyCount = dailyRows
-    ? Math.max(
-        0,
-        ...dailyRows.map((row) =>
-          typeof row.count === "number" && Number.isFinite(row.count)
-            ? row.count
-            : 0
-        )
-      )
-    : 0;
   const dailyCountsValid =
     dailyRows !== null &&
     dailyRows.every(
       (row) =>
+        typeof row.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(row.date) &&
         typeof row.count === "number" &&
         Number.isFinite(row.count)
     );
-  const hasDailyAppointments =
-    dailyCountsValid &&
-    dailyRows.some((row) => row.count > 0);
+  const dailyDateKeys = getDailyAppointmentDates(
+    summaryRange.from,
+    summaryRange.to
+  );
+  const dailyCountsByDate = new Map();
+  if (dailyCountsValid) {
+    dailyRows.forEach((row) => {
+      dailyCountsByDate.set(
+        row.date,
+        (dailyCountsByDate.get(row.date) || 0) + row.count
+      );
+    });
+  }
+  const dailyChartRows = dailyDateKeys.map((date) => ({
+    date,
+    count: dailyCountsByDate.get(date) || 0,
+  }));
+  const maxDailyCount = Math.max(
+    0,
+    ...dailyChartRows.map((row) => row.count)
+  );
+  const hasDailyAppointments = dailyChartRows.some((row) => row.count > 0);
   const providerRows = Array.isArray(paymentSummary?.byProvider)
     ? paymentSummary.byProvider.filter(
         (row) => row && typeof row === "object"
@@ -359,51 +366,6 @@ export default function AdminDashboard() {
       )
     : null;
 
-  async function handleAdminConfirm(appointment) {
-    const paid = appointment.paymentStatus === "SUCCESS"
-      && ["SEPAY", "VNPAY"].includes(appointment.paymentProvider);
-    if (
-      confirmingAppointmentId !== null ||
-      appointment.status !== "PENDING" ||
-      !paid
-    ) {
-      return;
-    }
-
-    if (!window.confirm("Xác nhận lịch hẹn này thay bác sĩ?")) return;
-
-    setConfirmingAppointmentId(appointment.id);
-    setAppointmentActionMessage("");
-    setAppointmentActionError("");
-
-    try {
-      const updated = await confirmAdminAppointment(appointment.id);
-      setSummary((current) => {
-        if (!current || !Array.isArray(current.recentAppointments)) {
-          return current;
-        }
-
-        return {
-          ...current,
-          recentAppointments: current.recentAppointments.map((item) =>
-            item.id === updated.id
-              ? { ...item, status: updated.status }
-              : item
-          ),
-        };
-      });
-      setAppointmentActionMessage(
-        `Lịch hẹn #${appointment.id} đã được tiếp nhận.`
-      );
-    } catch (requestError) {
-      setAppointmentActionError(
-        requestError.message || "Không xác nhận được lịch hẹn."
-      );
-    } finally {
-      setConfirmingAppointmentId(null);
-    }
-  }
-
   return (
     <main className="container py-5 dashboard-page admin-dashboard">
       <header className="page-heading dashboard-heading">
@@ -411,7 +373,7 @@ export default function AdminDashboard() {
           <p className="dashboard-eyebrow mb-2">{formatToday(today)}</p>
           <h1 className="mb-2">Xin chào, {readAdminName()}</h1>
           <p className="text-muted mb-0">
-            Tổng quan hoạt động và lối tắt quản lý MediBook.
+            Tổng quan hoạt động của MediBook.
           </p>
         </div>
         <Link className="btn btn-primary btn-lg" to="/admin/doctors">
@@ -452,35 +414,6 @@ export default function AdminDashboard() {
               <span className="stat-card-note">Danh mục chuyên môn</span>
             </article>
             <article className="stat-card">
-              <span className="stat-card-label">Tổng khung giờ</span>
-              <strong className="stat-card-value">{slots.length}</strong>
-              <span className="stat-card-note">Tất cả khung giờ đã tạo</span>
-            </article>
-            <article className="stat-card stat-card-wide">
-              <span className="stat-card-label">Tình trạng khung giờ</span>
-              <div className="slot-stat-counts">
-                <span><strong>{availableSlots.length}</strong> Còn trống</span>
-                <span><strong>{bookedSlots.length}</strong> Đã đặt</span>
-              </div>
-              <div
-                className="capacity-track"
-                role="img"
-                aria-label={`${availablePercent}% khung giờ còn trống, ${bookedPercent}% đã đặt`}
-              >
-                <span
-                  className="capacity-segment capacity-available"
-                  style={{ width: `${availablePercent}%` }}
-                />
-                <span
-                  className="capacity-segment capacity-booked"
-                  style={{ width: `${bookedPercent}%` }}
-                />
-              </div>
-              <span className="stat-card-note">
-                Trống {availablePercent}% · Đã đặt {bookedPercent}%
-              </span>
-            </article>
-            <article className="stat-card">
               <span className="stat-card-label">
                 Khung giờ còn trống trong 7 ngày tới
               </span>
@@ -488,89 +421,19 @@ export default function AdminDashboard() {
                 {availableSlotsInNextSevenDays.length}
               </strong>
               <span className="stat-card-note">
-                Bắt đầu từ hiện tại đến hết 7 ngày
+                Đã đặt: {bookedSlotsInNextSevenDays.length}
+              </span>
+            </article>
+            <article className="stat-card">
+              <span className="stat-card-label">Tiền cọc đã thu</span>
+              <strong className="stat-card-value admin-summary-money">
+                {formatVnd(paymentSummary?.paidAmount)}
+              </strong>
+              <span className="stat-card-note">
+                {paymentSummary?.currency || "VND"}
               </span>
             </article>
           </section>
-
-          <div className="row g-4 mt-1">
-            <div className="col-12 col-xl-7">
-              <section className="card dashboard-panel h-100">
-                <div className="card-body">
-                  <div className="dashboard-section-heading">
-                    <div>
-                      <h2 className="h5 mb-1">Bác sĩ theo chuyên khoa</h2>
-                      <p className="text-muted mb-0">
-                        Phân bố từ hồ sơ bác sĩ hiện có.
-                      </p>
-                    </div>
-                    <span className="dashboard-section-count">{doctors.length}</span>
-                  </div>
-
-                  {doctorsBySpecialty.length === 0 ? (
-                    <EmptyState>
-                      Chưa có dữ liệu bác sĩ. Hãy thêm bác sĩ để xem phân bố theo chuyên khoa.
-                    </EmptyState>
-                  ) : (
-                    <div className="specialty-bars">
-                      {doctorsBySpecialty.map(([name, count]) => (
-                        <div className="specialty-bar-row" key={name}>
-                          <div className="specialty-bar-caption">
-                            <span>{name}</span>
-                            <strong>{count}</strong>
-                          </div>
-                          <div className="specialty-bar-track" aria-hidden="true">
-                            <span
-                              className="specialty-bar-fill"
-                              style={{
-                                width: `${(count / maxSpecialtyCount) * 100}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
-            </div>
-
-            <div className="col-12 col-xl-5">
-              <section className="card dashboard-panel h-100">
-                <div className="card-body">
-                  <div className="dashboard-section-heading">
-                    <div>
-                      <h2 className="h5 mb-1">Lối tắt quản lý</h2>
-                      <p className="text-muted mb-0">
-                        Mở nhanh các thao tác thường dùng.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="quick-links">
-                    <Link to="/admin/specialties" className="quick-link-card">
-                      <span className="quick-link-icon" aria-hidden="true">CK</span>
-                      <span><strong>Thêm chuyên khoa</strong><small>Cập nhật danh mục khám</small></span>
-                      <span className="quick-link-arrow" aria-hidden="true">›</span>
-                    </Link>
-                    <Link to="/admin/doctors" className="quick-link-card">
-                      <span className="quick-link-icon" aria-hidden="true">BS</span>
-                      <span><strong>Thêm bác sĩ</strong><small>Quản lý hồ sơ bác sĩ</small></span>
-                      <span className="quick-link-arrow" aria-hidden="true">›</span>
-                    </Link>
-                    <Link to="/admin/appointment-slots" className="quick-link-card">
-                      <span className="quick-link-icon" aria-hidden="true">＋</span>
-                      <span><strong>Tạo khung giờ</strong><small>Mở lịch khám mới</small></span>
-                      <span className="quick-link-arrow" aria-hidden="true">›</span>
-                    </Link>
-                  </div>
-                </div>
-              </section>
-            </div>
-          </div>
-
-          <p className="dashboard-data-note mt-4 mb-0">
-            Số bác sĩ, chuyên khoa và khung giờ được lấy từ các danh sách quản trị hiện có.
-          </p>
         </>
       )}
 
@@ -640,76 +503,45 @@ export default function AdminDashboard() {
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.total)}
                 </strong>
-                <span className="stat-card-note">Theo ngày khám</span>
               </article>
               <Link
                 to="/admin/appointments?tab=needs-confirmation"
-                className="stat-card d-block text-decoration-none text-reset"
+                className="stat-card text-decoration-none text-reset"
                 aria-label="Mở danh sách lịch chờ xác nhận"
               >
                 <span className="stat-card-label">Chờ xác nhận</span>
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.pending)}
                 </strong>
-                <span className="stat-card-note">Lịch có trạng thái PENDING</span>
               </Link>
               <article className="stat-card">
                 <span className="stat-card-label">Đã xác nhận</span>
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.confirmed)}
                 </strong>
-                <span className="stat-card-note">Lịch có trạng thái CONFIRMED</span>
               </article>
               <article className="stat-card">
                 <span className="stat-card-label">Đã hoàn thành</span>
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.completed)}
                 </strong>
-                <span className="stat-card-note">Lịch có trạng thái COMPLETED</span>
               </article>
               <article className="stat-card">
                 <span className="stat-card-label">Đã hủy</span>
                 <strong className="stat-card-value">
                   {formatMetric(appointmentCounts?.cancelled)}
                 </strong>
-                <span className="stat-card-note">Lịch có trạng thái CANCELLED</span>
-              </article>
-              <article className="stat-card">
-                <span className="stat-card-label">Đã đặt cọc</span>
-                <strong className="stat-card-value">
-                  {formatMetric(paymentSummary?.paidCount)}
-                </strong>
-                <span className="stat-card-note">
-                  Giao dịch đặt cọc thành công
-                </span>
               </article>
               <article className="stat-card">
                 <span className="stat-card-label">Thanh toán đang chờ</span>
                 <strong className="stat-card-value">
                   {formatMetric(paymentSummary?.pendingCount)}
                 </strong>
-                <span className="stat-card-note">Chưa đến hạn hết hiệu lực</span>
-              </article>
-              <article className="stat-card">
-                <span className="stat-card-label">Thanh toán hết hạn</span>
-                <strong className="stat-card-value">
-                  {formatMetric(paymentSummary?.expiredCount)}
-                </strong>
-                <span className="stat-card-note">PENDING quá thời hạn</span>
-              </article>
-              <article className="stat-card">
-                <span className="stat-card-label">Tiền cọc đã thu</span>
-                <strong className="stat-card-value admin-summary-money">
-                  {formatVnd(paymentSummary?.paidAmount)}
-                </strong>
-                <span className="stat-card-note">
-                  {paymentSummary?.currency || "VND"}
-                </span>
               </article>
             </section>
 
             <div className="row g-4 mt-1">
-              <div className="col-12 col-xl-7">
+              <div className="col-12">
                 <section className="card dashboard-panel h-100">
                   <div className="card-body">
                     <div className="dashboard-section-heading">
@@ -720,48 +552,35 @@ export default function AdminDashboard() {
                         </p>
                       </div>
                     </div>
-                    {dailyRows === null ? (
+                    {dailyRows === null ||
+                    !dailyCountsValid ||
+                    dailyDateKeys.length === 0 ? (
                       <EmptyState>
-                        API chưa cung cấp dữ liệu lịch hẹn theo ngày.
-                      </EmptyState>
-                    ) : dailyRows.length === 0 ? (
-                      <EmptyState>
-                        Không có dữ liệu lịch hẹn trong khoảng này.
-                      </EmptyState>
-                    ) : !dailyCountsValid ? (
-                      <EmptyState>
-                        API chưa cung cấp đủ số liệu lịch hẹn theo ngày.
+                        Chưa thể hiển thị dữ liệu lịch hẹn theo ngày.
                       </EmptyState>
                     ) : !hasDailyAppointments ? (
                       <EmptyState>
-                        Chưa có lịch hẹn trong khoảng thời gian này.
+                        Chưa có lịch hẹn trong khoảng này
                       </EmptyState>
                     ) : (
                       <div
                         className="admin-daily-chart"
                         aria-label="Biểu đồ cột lịch hẹn theo ngày"
                       >
-                        {dailyRows.map((row, index) => {
-                          const validCount =
-                            typeof row.count === "number" &&
-                            Number.isFinite(row.count);
-                          const count = validCount ? row.count : null;
-                          const barHeight =
-                            count !== null && maxDailyCount > 0
-                              ? Math.max(
-                                  count > 0 ? 4 : 0,
-                                  (count / maxDailyCount) * 100
-                                )
-                              : 0;
+                        {dailyChartRows.map((row) => {
+                          const barHeight = Math.max(
+                            row.count > 0 ? 4 : 0,
+                            (row.count / maxDailyCount) * 100
+                          );
 
                           return (
                             <div
                               className="admin-daily-chart-column"
-                              key={row.date || index}
-                              title={`${formatDate(row.date)}: ${formatMetric(count)} lịch`}
+                              key={row.date}
+                              title={`${formatDate(row.date)}: ${formatMetric(row.count)} lịch`}
                             >
                               <span className="admin-daily-chart-value">
-                                {formatMetric(count)}
+                                {formatMetric(row.count)}
                               </span>
                               <div className="admin-daily-chart-track">
                                 <span
@@ -770,9 +589,7 @@ export default function AdminDashboard() {
                                 />
                               </div>
                               <span className="admin-daily-chart-label">
-                                {typeof row.date === "string"
-                                  ? row.date.slice(8)
-                                  : "—"}
+                                {`${row.date.slice(8, 10)}/${row.date.slice(5, 7)}`}
                               </span>
                             </div>
                           );
@@ -783,7 +600,9 @@ export default function AdminDashboard() {
                 </section>
               </div>
 
-              <div className="col-12 col-xl-5">
+            </div>
+            <div className="row g-4 mt-1">
+              <div className="col-12 col-xl-6">
                 <section className="card dashboard-panel h-100">
                   <div className="card-body">
                     <div className="dashboard-section-heading">
@@ -857,10 +676,8 @@ export default function AdminDashboard() {
                   </div>
                 </section>
               </div>
-            </div>
 
-            <div className="row g-4 mt-1">
-              <div className="col-12 col-xl-5">
+              <div className="col-12 col-xl-6">
                 <section className="card dashboard-panel h-100">
                   <div className="card-body">
                     <div className="dashboard-section-heading">
@@ -902,15 +719,17 @@ export default function AdminDashboard() {
                   </div>
                 </section>
               </div>
+            </div>
 
-              <div className="col-12 col-xl-7">
-                <section className="card dashboard-panel h-100">
+            <div className="row g-4 mt-1">
+              <div className="col-12">
+                <section className="card dashboard-panel">
                   <div className="card-body">
                     <div className="dashboard-section-heading">
                       <div>
                         <h3 className="h5 mb-1">Lịch hẹn gần đây</h3>
                         <p className="text-muted mb-0">
-                          Tối đa 10 lịch, mới nhất trước.
+                          Tối đa 8 lịch, mới nhất trước.
                         </p>
                       </div>
                       <Link to="/admin/appointments">Xem tất cả</Link>
@@ -924,7 +743,7 @@ export default function AdminDashboard() {
                         Không có lịch hẹn trong khoảng thời gian này.
                       </EmptyState>
                     ) : (
-                      <div className="table-responsive">
+                      <div className="table-responsive admin-recent-table-wrap">
                         <table className="table table-hover align-middle mb-0 admin-recent-appointments">
                           <thead className="table-light">
                             <tr>
@@ -934,110 +753,73 @@ export default function AdminDashboard() {
                               <th>Ngày, giờ khám</th>
                               <th>Trạng thái</th>
                               <th>Thanh toán</th>
-                              <th>Thao tác</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {recentAppointments.map((appointment, index) => {
-                              const appointmentStatus =
-                                appointment.status || "";
-                              const paymentStatus =
-                                appointment.paymentStatus || "";
+                            {recentAppointments
+                              .slice(0, 8)
+                              .map((appointment, index) => {
+                                const appointmentStatus =
+                                  appointment.status || "";
+                                const paymentStatus =
+                                  appointment.paymentStatus || "";
 
-                              return (
-                                <tr key={appointment.id ?? index}>
-                                  <td>#{appointment.id ?? "—"}</td>
-                                  <td>{appointment.patientName || "—"}</td>
-                                  <td>{appointment.doctorName || "—"}</td>
-                                  <td className="text-nowrap">
-                                    {formatDate(appointment.slotDate)}{" "}
-                                    {formatTime(appointment.startTime)}
-                                  </td>
-                                  <td>
-                                    {appointmentStatus ? (
-                                      <span
-                                        className={`badge status-badge ${getAppointmentStatusClass(
-                                          appointmentStatus
-                                        )}`}
-                                      >
-                                        {getAppointmentStatusLabel(
-                                          appointmentStatus
-                                        )}
-                                      </span>
-                                    ) : "—"}
-                                  </td>
-                                  <td>
-                                    {paymentStatus ? (
-                                      <span
-                                        className={`badge status-badge ${getPaymentStatusClass(
-                                          paymentStatus
-                                        )}`}
-                                      >
-                                        {getPaymentStatusLabel(paymentStatus)}
-                                      </span>
-                                    ) : (
-                                      "—"
-                                    )}
-                                    {appointment.paymentProvider && (
-                                      <span className="admin-payment-provider">
-                                        {appointment.paymentProvider}
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td>
-                                    {appointmentStatus === "CONFIRMED" ? (
-                                      <span className="badge bg-primary">
-                                        Đã tiếp nhận
-                                      </span>
-                                    ) : appointmentStatus === "PENDING" &&
-                                      paymentStatus === "SUCCESS" &&
-                                      ["SEPAY", "VNPAY"].includes(
-                                        appointment.paymentProvider
-                                      ) ? (
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-success"
-                                        disabled={
-                                          confirmingAppointmentId !== null
-                                        }
-                                        onClick={() =>
-                                          handleAdminConfirm(appointment)
-                                        }
-                                      >
-                                        {confirmingAppointmentId ===
-                                        appointment.id
-                                          ? "Đang xác nhận..."
-                                          : "Xác nhận"}
-                                      </button>
-                                    ) : ["PENDING", "PENDING_PAYMENT"].includes(
-                                        appointmentStatus
-                                      ) ? (
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline-secondary"
-                                        disabled
-                                      >
-                                        {paymentStatus === "REQUIRES_REVIEW"
-                                          ? "Cần kiểm tra giao dịch"
-                                          : "Chờ bệnh nhân đặt cọc"}
-                                      </button>
-                                    ) : null}
-                                  </td>
-                                </tr>
-                              );
-                            })}
+                                return (
+                                  <tr key={appointment.id ?? index}>
+                                    <td data-label="Mã">
+                                      #{appointment.id ?? "—"}
+                                    </td>
+                                    <td data-label="Bệnh nhân">
+                                      {appointment.patientName || "—"}
+                                    </td>
+                                    <td data-label="Bác sĩ">
+                                      {appointment.doctorName || "—"}
+                                    </td>
+                                    <td
+                                      data-label="Ngày giờ khám"
+                                      className="text-nowrap"
+                                    >
+                                      {formatDate(appointment.slotDate)}{" "}
+                                      {formatTime(appointment.startTime)}
+                                    </td>
+                                    <td data-label="Trạng thái">
+                                      {appointmentStatus ? (
+                                        <span
+                                          className={`badge status-badge ${getAppointmentStatusClass(
+                                            appointmentStatus
+                                          )}`}
+                                        >
+                                          {getAppointmentStatusLabel(
+                                            appointmentStatus
+                                          )}
+                                        </span>
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                    <td data-label="Thanh toán">
+                                      {paymentStatus ? (
+                                        <span
+                                          className={`badge status-badge ${getPaymentStatusClass(
+                                            paymentStatus
+                                          )}`}
+                                        >
+                                          {getPaymentStatusLabel(paymentStatus)}
+                                        </span>
+                                      ) : (
+                                        "—"
+                                      )}
+                                      {appointment.paymentProvider && (
+                                        <span className="admin-payment-provider">
+                                          {appointment.paymentProvider}
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
                           </tbody>
                         </table>
-                      </div>
-                    )}
-                    {appointmentActionMessage && (
-                      <div className="alert alert-success mt-3 mb-0" role="status">
-                        {appointmentActionMessage}
-                      </div>
-                    )}
-                    {appointmentActionError && (
-                      <div className="alert alert-danger mt-3 mb-0" role="alert">
-                        {appointmentActionError}
                       </div>
                     )}
                   </div>

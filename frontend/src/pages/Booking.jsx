@@ -283,7 +283,11 @@ export default function Booking() {
 
                 return (
                   <div className="col-sm-6 col-lg-4" key={slot.id}>
-                    <div className="card h-100">
+                    <div
+                      className={`card h-100 ${
+                        slot.status === "BOOKED" ? "booking-slot-booked" : ""
+                      }`}
+                    >
                       <div className="card-body">
                         <h3 className="h5">
                           {formatTime(slot.startTime)}
@@ -299,14 +303,22 @@ export default function Booking() {
                           </span>
                         </p>
 
-                        <button
-                          type="button"
-                          className="btn btn-primary w-100"
-                          disabled={!available || bookingId !== null}
-                          onClick={() => handleBooking(slot)}
-                        >
-                          {bookingId === slot.id ? "Đang đặt..." : "Đặt lịch"}
-                        </button>
+                        {slot.status === "BOOKED" ? (
+                          <span className="small text-muted">
+                            Đã có người đặt
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary w-100"
+                            disabled={!available || bookingId !== null}
+                            onClick={() => handleBooking(slot)}
+                          >
+                            {bookingId === slot.id
+                              ? "Đang đặt..."
+                              : "Đặt lịch"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

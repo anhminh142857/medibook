@@ -17,6 +17,13 @@ export default function VnpayReturn() {
   const [payment, setPayment] = useState(null);
   const [error, setError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
+  const responseCode = new URLSearchParams(window.location.search).get(
+    "vnp_ResponseCode"
+  );
+  const providerReference = new URLSearchParams(window.location.search).get(
+    "vnp_TxnRef"
+  );
 
   useEffect(() => {
     let paymentId;
@@ -179,19 +186,49 @@ export default function VnpayReturn() {
       controller.abort();
       stopPolling();
     };
-  }, []);
+  }, [retryKey]);
 
   let title = "Đang kiểm tra thanh toán";
   let message = "Đang tải trạng thái giao dịch từ MediBook...";
   let alertClass = "alert-info";
 
   if (phase === "waiting") {
-    title = "Đang chờ VNPAY xác nhận";
-    message = "MediBook đang kiểm tra trạng thái thanh toán với máy chủ.";
+    if (responseCode === "24") {
+      title = "Bạn đã hủy thanh toán";
+      message =
+        "VNPay báo giao dịch đã bị hủy. MediBook đang xác minh trạng thái cuối cùng với máy chủ.";
+      alertClass = "alert-warning";
+    } else if (responseCode && responseCode !== "00") {
+      title = "Thanh toán không thành công";
+      message =
+        "VNPay trả về mã phản hồi không thành công. MediBook đang xác minh trạng thái cuối cùng với máy chủ.";
+      alertClass = "alert-warning";
+    } else if (responseCode === "00") {
+      title = "Đang chờ MediBook xác nhận";
+      message =
+        "VNPay báo thanh toán thành công; MediBook đang xác minh giao dịch với máy chủ.";
+    } else {
+      title = "Đang chờ VNPAY xác nhận";
+      message = "MediBook đang kiểm tra trạng thái thanh toán với máy chủ.";
+    }
   } else if (phase === "timeout") {
-    title = "Chưa nhận được xác nhận";
-    message =
-      "Hệ thống chưa nhận được xác nhận thanh toán từ VNPAY. Điều này không có nghĩa giao dịch đã thất bại. Hãy quay lại Lịch hẹn của tôi để xem lại trạng thái.";
+    if (responseCode === "24") {
+      title = "VNPay báo bạn đã hủy thanh toán";
+      message =
+        "MediBook chưa nhận được xác nhận cuối cùng từ máy chủ. Hãy thử kiểm tra lại hoặc xem trạng thái trong Lịch hẹn của tôi.";
+    } else if (responseCode && responseCode !== "00") {
+      title = "VNPay báo thanh toán không thành công";
+      message =
+        "MediBook chưa nhận được xác nhận cuối cùng từ máy chủ. Hãy thử kiểm tra lại hoặc xem trạng thái trong Lịch hẹn của tôi.";
+    } else if (responseCode === "00") {
+      title = "VNPay báo thanh toán thành công";
+      message =
+        "MediBook chưa nhận được xác nhận cuối cùng từ máy chủ. Hãy thử kiểm tra lại hoặc xem trạng thái trong Lịch hẹn của tôi.";
+    } else {
+      title = "Chưa nhận được xác nhận";
+      message =
+        "Hệ thống chưa nhận được xác nhận thanh toán từ VNPay. Điều này không có nghĩa giao dịch đã thất bại. Hãy quay lại Lịch hẹn của tôi để xem lại trạng thái.";
+    }
     alertClass = "alert-warning";
   } else if (phase === "success" && payment?.requiresReview) {
     title = "Đã thanh toán · Cần phòng khám kiểm tra";
@@ -204,9 +241,12 @@ export default function VnpayReturn() {
       "MediBook đã nhận xác nhận thanh toán. Nếu lịch vẫn đang chờ, bác sĩ cần xác nhận lịch hẹn.";
     alertClass = "alert-success";
   } else if (phase === "failed") {
-    title = "Thanh toán VNPay không thành công";
-    message =
-      "Giao dịch được máy chủ ghi nhận là thất bại. Bạn có thể xem trạng thái lịch và giao dịch trong Lịch hẹn của tôi.";
+    title = responseCode === "24"
+      ? "Bạn đã hủy thanh toán"
+      : "Thanh toán không thành công";
+    message = responseCode === "24"
+      ? "Máy chủ xác nhận giao dịch không thành công sau khi VNPay báo đã hủy. Bạn có thể kiểm tra trạng thái lịch trong Lịch hẹn của tôi."
+      : "Máy chủ xác nhận giao dịch không thành công. Bạn có thể kiểm tra trạng thái lịch và giao dịch trong Lịch hẹn của tôi.";
     alertClass = "alert-danger";
   } else if (phase === "missing") {
     title = "Không tìm thấy thông tin giao dịch";
@@ -214,9 +254,23 @@ export default function VnpayReturn() {
       "Phiên trình duyệt không có thông tin giao dịch để kiểm tra. Hãy quay lại Lịch hẹn của tôi để xem trạng thái.";
     alertClass = "alert-warning";
   } else if (phase === "unavailable") {
-    title = "Chưa thể kiểm tra kết quả";
-    message =
-      "MediBook chưa thể xác minh trạng thái giao dịch. Vui lòng quay lại Lịch hẹn của tôi để kiểm tra lại; không thể kết luận giao dịch thất bại.";
+    if (responseCode === "24") {
+      title = "VNPay báo bạn đã hủy thanh toán";
+      message =
+        "MediBook chưa thể xác minh trạng thái cuối cùng với máy chủ. Hãy thử kiểm tra lại hoặc xem Lịch hẹn của tôi.";
+    } else if (responseCode && responseCode !== "00") {
+      title = "VNPay báo thanh toán không thành công";
+      message =
+        "MediBook chưa thể xác minh trạng thái cuối cùng với máy chủ. Hãy thử kiểm tra lại hoặc xem Lịch hẹn của tôi.";
+    } else if (responseCode === "00") {
+      title = "VNPay báo thanh toán thành công";
+      message =
+        "MediBook chưa thể xác minh trạng thái cuối cùng với máy chủ. Hãy thử kiểm tra lại hoặc xem Lịch hẹn của tôi.";
+    } else {
+      title = "Chưa thể kiểm tra kết quả";
+      message =
+        "MediBook chưa thể xác minh trạng thái giao dịch. Vui lòng quay lại Lịch hẹn của tôi để kiểm tra lại; không thể kết luận giao dịch thất bại.";
+    }
     alertClass = "alert-warning";
   }
 
@@ -230,11 +284,19 @@ export default function VnpayReturn() {
             {message}
           </div>
 
-          {payment && (
+          {(providerReference || payment?.txnRef) && (
             <p className="text-muted">
-              Mã giao dịch: <strong>{payment.txnRef}</strong>
+              Mã tham chiếu giao dịch:{" "}
+              <strong>{providerReference || payment?.txnRef}</strong>
             </p>
           )}
+          {payment?.txnRef &&
+            providerReference &&
+            payment.txnRef !== providerReference && (
+              <p className="text-muted">
+                Mã giao dịch MediBook: <strong>{payment.txnRef}</strong>
+              </p>
+            )}
 
           {error && phase === "waiting" && (
             <p className="small text-muted" role="status">
@@ -251,6 +313,20 @@ export default function VnpayReturn() {
           <Link to="/my-appointments" className="btn btn-primary">
             Quay về Lịch hẹn của tôi
           </Link>
+          {["timeout", "unavailable"].includes(phase) && (
+            <button
+              type="button"
+              className="btn btn-outline-primary ms-2"
+              onClick={() => {
+                setError("");
+                setPayment(null);
+                setPhase("loading");
+                setRetryKey((current) => current + 1);
+              }}
+            >
+              Thử lại
+            </button>
+          )}
         </div>
       </div>
     </main>

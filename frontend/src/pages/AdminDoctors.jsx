@@ -251,7 +251,7 @@ export default function AdminDoctors() {
 
   return (
     <main className="container py-5 admin-management-page">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
+      <div className="mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý bác sĩ
@@ -261,10 +261,6 @@ export default function AdminDoctors() {
             Quản lý hồ sơ, chuyên khoa và liên kết tài khoản đăng nhập.
           </p>
         </div>
-
-        <a href="#doctor-full-name" className="btn btn-primary">
-          Thêm bác sĩ
-        </a>
       </div>
 
       {error && (

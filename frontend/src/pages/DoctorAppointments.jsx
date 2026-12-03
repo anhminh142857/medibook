@@ -394,7 +394,7 @@ export default function DoctorAppointments() {
           </div>
 
           <div className="row g-3 align-items-end mb-4">
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <label htmlFor="doctor-filter-date" className="form-label">
                 Ngày khám
               </label>
@@ -408,38 +408,11 @@ export default function DoctorAppointments() {
               />
             </div>
 
-            <div className="col-12 col-md-4">
-              <label
-                htmlFor="doctor-filter-status"
-                className="form-label"
-              >
-                Trạng thái
-              </label>
-
-              <select
-                id="doctor-filter-status"
-                className="form-select"
-                value={filterStatus}
-                onChange={(event) => updateStatusFilter(event.target.value)}
-              >
-                <option value="">Tất cả trạng thái</option>
-
-                {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <button
                 type="button"
                 className="btn btn-outline-secondary w-100"
-                onClick={() => {
-                  setFilterDate("");
-                  updateStatusFilter("");
-                }}
+                onClick={() => setFilterDate("")}
               >
                 Xóa bộ lọc
               </button>
@@ -479,27 +452,10 @@ export default function DoctorAppointments() {
             </div>
           ) : (
             <>
-              <div className="d-flex flex-wrap gap-2 mb-3">
-                <span className="badge bg-primary-subtle text-primary-emphasis">
-                  Tổng cộng: {appointments.length} lịch
-                </span>
-
-                <span className="badge bg-warning-subtle text-warning-emphasis">
-                  Chờ xác nhận: {pendingCount}
-                </span>
-
-                <span className="badge bg-primary-subtle text-primary-emphasis">
-                  Đã xác nhận: {confirmedCount}
-                </span>
-              </div>
-
-              <p className="small text-muted">
-                Hiển thị {filteredAppointments.length}/
-                {appointments.length} lịch hẹn
-              </p>
-
               <p className="small text-muted mb-2">
-                Bác sĩ chỉ hoàn thành lịch sau khi đến giờ kết thúc.
+                Hiển thị {filteredAppointments.length}/
+                {appointments.length} lịch hẹn · Chỉ hoàn thành lịch sau khi
+                đến giờ kết thúc.
               </p>
               <div className="table-responsive">
                 <table className="table table-hover align-middle doctor-appointment-table">

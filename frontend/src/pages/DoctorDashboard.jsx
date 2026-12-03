@@ -254,7 +254,7 @@ export default function DoctorDashboard() {
         <>
           <section className="dashboard-stats doctor-stats" aria-label="Thống kê lịch khám">
             <Link
-              className="stat-card d-block text-decoration-none text-reset"
+              className="stat-card text-decoration-none text-reset"
               to="/doctor/appointments?tab=CONFIRMED"
             >
               <span className="stat-card-label">Lịch hôm nay</span>
@@ -262,7 +262,7 @@ export default function DoctorDashboard() {
               <span className="stat-card-note">Theo ngày khám địa phương</span>
             </Link>
             <Link
-              className="stat-card d-block text-decoration-none text-reset"
+              className="stat-card text-decoration-none text-reset"
               to="/doctor/appointments?tab=PENDING"
             >
               <span className="stat-card-label">Chờ xác nhận</span>
@@ -270,7 +270,7 @@ export default function DoctorDashboard() {
               <span className="stat-card-note">Cần xem xét và phản hồi</span>
             </Link>
             <Link
-              className="stat-card d-block text-decoration-none text-reset"
+              className="stat-card text-decoration-none text-reset"
               to="/doctor/appointments?tab=CONFIRMED"
             >
               <span className="stat-card-label">Đã xác nhận</span>
@@ -278,7 +278,7 @@ export default function DoctorDashboard() {
               <span className="stat-card-note">Lịch đã được xác nhận</span>
             </Link>
             <Link
-              className="stat-card d-block text-decoration-none text-reset"
+              className="stat-card text-decoration-none text-reset"
               to="/doctor/appointments?tab=COMPLETED"
             >
               <span className="stat-card-label">Đã hoàn thành</span>
@@ -289,7 +289,7 @@ export default function DoctorDashboard() {
 
           <div className="row g-4 mt-1">
             <div className="col-12 col-xl-7">
-              <section className="card dashboard-panel h-100">
+              <section className="card dashboard-panel doctor-today-panel">
                 <div className="card-body">
                   <div className="dashboard-section-heading">
                     <div>

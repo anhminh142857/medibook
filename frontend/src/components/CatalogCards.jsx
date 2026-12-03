@@ -1,5 +1,31 @@
 import { Link } from "react-router-dom";
 
+const SPECIALTY_EMOJI_RULES = [
+  ["noi tong quat", "🩺"],
+  ["nhi", "🧒"],
+  ["tim mach", "❤️"],
+  ["da lieu", "🧴"],
+  ["tai mui hong", "👂"],
+  ["rang ham mat", "🦷"],
+  ["mat", "👁️"],
+  ["than kinh", "🧠"],
+  ["san phu khoa", "🤰"],
+  ["co xuong khop", "🦴"],
+];
+
+function getSpecialtyEmoji(name) {
+  const normalizedName = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("vi");
+
+  return (
+    SPECIALTY_EMOJI_RULES.find(([keyword]) =>
+      normalizedName.includes(keyword)
+    )?.[1] || "🏥"
+  );
+}
+
 function getInitials(name) {
   return (name || "BS")
     .trim()
@@ -14,8 +40,11 @@ export function SpecialtyCard({ specialty }) {
   return (
     <article className="card catalog-card h-100">
       <div className="card-body d-flex flex-column">
-        <span className="catalog-symbol mb-3" aria-hidden="true">
-          +
+        <span
+          className="catalog-symbol catalog-specialty-symbol mb-3"
+          aria-hidden="true"
+        >
+          {getSpecialtyEmoji(specialty.name)}
         </span>
 
         <h3 className="h5">{specialty.name}</h3>

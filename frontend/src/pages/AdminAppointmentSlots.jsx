@@ -78,7 +78,7 @@ export default function AdminAppointmentSlots() {
   const [form, setForm] = useState({ ...EMPTY_FORM });
 
   const [filterDoctorId, setFilterDoctorId] = useState("");
-  const [filterDate, setFilterDate] = useState("");
+  const [filterFromDate, setFilterFromDate] = useState(getLocalDateValue);
   const [filterStatus, setFilterStatus] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -125,7 +125,7 @@ export default function AdminAppointmentSlots() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterDoctorId, filterDate, filterStatus]);
+  }, [filterDoctorId, filterFromDate, filterStatus]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -198,7 +198,7 @@ export default function AdminAppointmentSlots() {
 
       // Hiện khung giờ vừa tạo trong danh sách bên phải.
       setFilterDoctorId(String(doctorId));
-      setFilterDate(savedSlot.slotDate);
+      setFilterFromDate(savedSlot.slotDate);
       setFilterStatus("");
 
       setSuccess(
@@ -217,7 +217,7 @@ export default function AdminAppointmentSlots() {
 
   function clearFilters() {
     setFilterDoctorId("");
-    setFilterDate("");
+    setFilterFromDate("");
     setFilterStatus("");
   }
 
@@ -229,7 +229,7 @@ export default function AdminAppointmentSlots() {
     return (
       (!filterDoctorId ||
         String(slot.doctorId) === filterDoctorId) &&
-      (!filterDate || slot.slotDate === filterDate) &&
+      (!filterFromDate || slot.slotDate >= filterFromDate) &&
       (!filterStatus || slot.status === filterStatus)
     );
   });
@@ -253,7 +253,7 @@ export default function AdminAppointmentSlots() {
 
   return (
     <main className="container py-5 admin-management-page">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
+      <div className="mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý khung giờ
@@ -263,10 +263,6 @@ export default function AdminAppointmentSlots() {
             Tạo khung giờ khám và theo dõi lịch của từng bác sĩ.
           </p>
         </div>
-
-        <a href="#slot-doctor" className="btn btn-primary">
-          Tạo khung giờ
-        </a>
       </div>
 
       {error && (
@@ -356,7 +352,7 @@ export default function AdminAppointmentSlots() {
                         htmlFor="slot-date"
                         className="form-label"
                       >
-                        Ngày khám
+                        Từ ngày
                       </label>
 
                       <input
@@ -472,16 +468,16 @@ export default function AdminAppointmentSlots() {
                       htmlFor="filter-date"
                       className="form-label"
                     >
-                      Ngày khám
+                      Từ ngày
                     </label>
 
                     <input
                       id="filter-date"
                       type="date"
                       className="form-control"
-                      value={filterDate}
+                      value={filterFromDate}
                       onChange={(event) =>
-                        setFilterDate(event.target.value)
+                        setFilterFromDate(event.target.value)
                       }
                     />
                   </div>
@@ -524,7 +520,7 @@ export default function AdminAppointmentSlots() {
                     className="btn btn-sm btn-outline-secondary"
                     onClick={clearFilters}
                   >
-                    Xóa bộ lọc
+                    Xem tất cả
                   </button>
                 </div>
 

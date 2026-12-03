@@ -165,7 +165,7 @@ export default function AdminSpecialties() {
 
   return (
     <main className="container py-5 admin-management-page">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 admin-page-heading">
+      <div className="mb-4 admin-page-heading">
         <div>
           <h1 className="h3 fw-bold mb-1">
             Quản lý chuyên khoa
@@ -175,10 +175,6 @@ export default function AdminSpecialties() {
             Thêm, cập nhật hoặc xóa chuyên khoa khám bệnh.
           </p>
         </div>
-
-        <a href="#specialty-name" className="btn btn-primary">
-          Thêm chuyên khoa
-        </a>
       </div>
 
       {error && (
