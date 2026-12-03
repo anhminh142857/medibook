@@ -25,3 +25,6 @@ TAIKHOAN-LOCAL.md
 # Operating system
 Thumbs.db
 .DS_Store
+
+run-local.ps1
+.env
