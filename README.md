@@ -442,7 +442,17 @@ Script sẽ tự khởi động backend và frontend. Không cần chạy lại 
 
 
 
+Cách dùng 
+Mở PowerShell ở thư mục gốc dự án.
+Chạy:
 
+powershell
+.\setup.ps1
+Nếu PowerShell chặn script (lỗi "execution policy"), chạy lệnh này một lần trước:
+
+powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+Rồi chạy lại .\setup.ps1.
 
 
 
