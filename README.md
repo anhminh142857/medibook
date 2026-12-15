@@ -1,6 +1,6 @@
 # MediBook
 
-MediBook là hệ thống đặt lịch khám bệnh trực tuyến, gồm đặt lịch, thanh toán cọc, quản lý lịch của bác sĩ và quản trị. Dự án tách frontend React/Vite và backend Spring Boot, sử dụng MySQL.
+MediBook là hệ thống đặt lịch khám bệnh trực tuyến gồm frontend React/Vite và backend Spring Boot REST API. Hệ thống hỗ trợ bệnh nhân đặt lịch, bác sĩ xác nhận và hoàn thành lịch khám, quản trị viên quản lý chuyên khoa/bác sĩ/khung giờ/lịch hẹn, thanh toán cọc, thông báo email và trợ lý AI.
 
 ## Mục lục
 
@@ -8,75 +8,81 @@ MediBook là hệ thống đặt lịch khám bệnh trực tuyến, gồm đặ
 - [Kiến trúc](#kiến-trúc)
 - [Công nghệ](#công-nghệ)
 - [Cấu trúc dự án](#cấu-trúc-dự-án)
-- [Cài đặt và chạy local](#cài-đặt-và-chạy-local)
-- [Cấu hình](#cấu-hình)
-- [Lấy cấu hình và key riêng](#lấy-cấu-hình-và-key-riêng)
-- [Tài khoản demo](#tài-khoản-demo)
+- [Yêu cầu môi trường](#yêu-cầu-môi-trường)
+- [Chuẩn bị database](#chuẩn-bị-database)
+- [Cách chạy thường dùng](#cách-chạy-thường-dùng)
+- [Cấu hình backend](#cấu-hình-backend)
+- [Cấu hình frontend](#cấu-hình-frontend)
+- [Tài khoản dùng thử](#tài-khoản-dùng-thử)
 - [API chính](#api-chính)
-- [Luồng nghiệp vụ](#luồng-nghiệp-vụ)
-- [Thanh toán](#thanh-toán)
-- [Cơ sở dữ liệu](#cơ-sở-dữ-liệu)
+- [Luồng thanh toán](#luồng-thanh-toán)
 - [Kiểm thử](#kiểm-thử)
-- [Triển khai](#triển-khai)
-- [Hạn chế và hướng phát triển](#hạn-chế-và-hướng-phát-triển)
-- [License và tác giả](#license-và-tác-giả)
+- [Lỗi thường gặp](#lỗi-thường-gặp)
+- [Bảo mật](#bảo-mật)
 
 ## Tính năng
 
 ### Bệnh nhân
 
-- Xem danh sách bác sĩ và chuyên khoa.
-- Đặt lịch với khung giờ còn trống.
-- Thanh toán cọc qua VNPay hoặc SePay.
-- Xem lịch hẹn, hồ sơ và trạng thái thanh toán.
-- Hủy lịch khi đáp ứng điều kiện của hệ thống.
+- Xem chuyên khoa, bác sĩ và khung giờ trống.
+- Đăng ký, đăng nhập bằng email/mật khẩu hoặc Google.
+- Cập nhật hồ sơ.
+- Đặt lịch, thanh toán cọc và hủy lịch khi được phép.
+- Theo dõi trạng thái thanh toán và lịch hẹn.
+- Hỏi trợ lý AI về cách sử dụng MediBook.
 
 ### Bác sĩ
 
-- Xem lịch khám của hồ sơ bác sĩ đã liên kết với tài khoản.
+- Xem lịch thuộc hồ sơ bác sĩ đã được quản trị viên liên kết.
 - Xác nhận lịch đã thanh toán hợp lệ.
-- Hoàn thành lịch đã xác nhận sau giờ kết thúc khám.
+- Hoàn thành lịch sau khi giờ khám kết thúc.
 
 ### Quản trị viên
 
-- Xem dashboard tổng quan và thống kê.
-- Quản lý chuyên khoa, bác sĩ và khung giờ: tạo, sửa, xóa.
-- Liên kết tài khoản với hồ sơ bác sĩ.
-- Xem và xác nhận lịch hẹn.
+- Xem dashboard thống kê.
+- Quản lý chuyên khoa.
+- Tạo, sửa và xóa hồ sơ bác sĩ theo điều kiện nghiệp vụ.
+- Liên kết tài khoản bác sĩ với hồ sơ.
+- Quản lý khung giờ.
+- Xem, lọc và xác nhận lịch hẹn.
 
 ## Kiến trúc
 
 ```text
 Trình duyệt
-    │
-    ├── React + Vite
-    │      └── REST API
-    │
-    └── Spring Boot
-           ├── Controllers
-           ├── Services
-           ├── Repositories (Spring Data JPA)
-           └── MySQL
+    |
+    +-- React + Vite -> REST API
+    |
+    +-- Spring Boot
+           +-- Controller
+           +-- Service
+           +-- Spring Data JPA Repository
+           +-- Entity/DTO
+           +-- MySQL
 ```
 
-Các module backend chính gồm xác thực, bác sĩ, chuyên khoa, khung giờ, lịch hẹn, hồ sơ bệnh nhân, thanh toán VNPay/SePay và trợ lý AI. Các API frontend hiện dùng địa chỉ backend `http://localhost:8080`; cấu hình CORS backend cho phép frontend tại `http://localhost:5173`. Luồng thanh toán: frontend → backend → VNPay/SePay → callback/webhook → cập nhật trạng thái giao dịch và lịch hẹn.
+- Frontend gọi backend tại `http://localhost:8080/api`.
+- Backend cho phép CORS tại origin `http://localhost:5173`.
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html`.
+- Backend chạy với trạng thái không lưu session; frontend gửi JWT qua header `Authorization`.
 
 ## Công nghệ
 
 | Thành phần | Công nghệ |
 |---|---|
-| Backend | Java 17, Spring Boot 4.1.2, Maven |
-| API và dữ liệu | Spring Web MVC, Spring Data JPA, Hibernate |
-| Cơ sở dữ liệu | MySQL; phiên bản máy chủ không được ghim trong manifest |
-| Xác thực | Spring Security, JWT với JJWT 0.12.6, Google login |
+| Backend | Java 17, Spring Boot 4.1.2 |
+| Maven | Maven Wrapper; `distributionUrl` ghim Maven 3.10.0 |
+| API | Spring Web MVC |
+| Database | Spring Data JPA, Hibernate, MySQL |
+| Bảo mật | Spring Security, JJWT 0.12.6, JWT, Google login |
 | Email | Spring Mail |
-| Trợ lý AI | Spring AI 2.0.0, Ollama |
+| AI | Spring AI 2.0.0, Ollama |
 | API docs | Springdoc OpenAPI 3.2.0 |
-| Frontend | React `^19.3.1`, React Router `^7.18.5`, Vite `^8.3.6` |
-| Thư viện frontend | Bootstrap `^5.3.8`, Axios `^1.21.0` |
-| Công cụ frontend | npm; oxlint `^1.90.0` |
+| Frontend | React 19, React Router 7, Vite 8 |
+| UI | Bootstrap 5 |
+| Công cụ frontend | npm, Oxlint |
 
-Maven Wrapper trong repository dùng Maven 3.10.0. Phiên bản Node.js và npm không được khai báo cố định trong manifest.
+Repo không ghim phiên bản Node.js hoặc npm trong `package.json`.
 
 ## Cấu trúc dự án
 
@@ -93,375 +99,295 @@ medibook/
 │   ├── src/main/resources/
 │   ├── src/test/java/
 │   ├── pom.xml
+│   ├── mvnw
 │   └── mvnw.cmd
 ├── database/
 │   └── data.sql
-├── frontend/
-│   ├── src/api/
-│   ├── src/components/
-│   ├── src/pages/
-│   ├── package.json
-│   └── package-lock.json
-├── start-demo.bat
-└── start-demo.ps1
+├── docs-report/
+│   ├── 01-chuc-nang.md
+│   ├── 02-thiet-ke.md
+│   ├── 03-cau-truc.md
+│   └── 04-giao-dien-va-ket-luan.md
+├── docs/
+│   └── HUONG_DAN_CHAY_VA_KIEM_TRA.md
+└── frontend/
+    ├── src/api/
+    ├── src/components/
+    ├── src/pages/
+    ├── .env.example
+    └── package.json
 ```
 
-Các file cấu hình chính: [backend/pom.xml](backend/pom.xml), [frontend/package.json](frontend/package.json), [frontend/vite.config.js](frontend/vite.config.js) và [backend/src/main/resources/application-example.properties](backend/src/main/resources/application-example.properties).
-
-## Cài đặt và chạy local
- "Tùy chọn: import dữ liệu mẫu từ database/data.sql vào database bạn tạo".
-### Yêu cầu
+## Yêu cầu môi trường
 
 - JDK 17.
+- Maven không bắt buộc cài riêng; backend có Maven Wrapper.
 - MySQL Server.
 - Node.js và npm.
-- Không cần cài Maven riêng nếu dùng Maven Wrapper đi kèm.
+- Ollama nếu muốn dùng trợ lý AI.
+- Ngrok nếu muốn thử SePay webhook từ máy local.
 
-### 1. Tạo database
+## Chuẩn bị database
 
-Cấu hình hiện tại của backend dùng database `medibook_demo`. Có thể tạo database trước khi chạy ứng dụng:
+### Database cho cách chạy thường dùng
 
-```sql
-CREATE DATABASE medibook_demo CHARACTER SET utf8mb4;
-```
-
-Cấu hình JPA hiện đặt `spring.jpa.hibernate.ddl-auto=update`, do đó Hibernate cập nhật schema khi ứng dụng khởi động.
-
-### 2. Import dữ liệu mẫu (tùy chọn)
-
-Nếu muốn có dữ liệu mẫu (bác sĩ, khung giờ, tài khoản demo), import file `database/data.sql` vào database vừa tạo:
-
-- Dùng MySQL Workbench: mở file → Run SQL Script.
-- Hoặc dùng lệnh: `mysql -u <user> -p <database_name> < database/data.sql`
-
-Lưu ý: nếu dùng tên database khác `medibook_test`, sửa `spring.datasource.url` trong `application.properties` cho khớp.
-
-### 3. Cấu hình backend
-
-Điền thông tin MySQL và các cấu hình cần dùng theo môi trường trong `backend/src/main/resources/application.properties`. Mẫu cấu hình có tại [backend/src/main/resources/application-example.properties](backend/src/main/resources/application-example.properties).
-
-Không đưa mật khẩu, JWT secret, API key hoặc thông tin cổng thanh toán vào mã nguồn hay kho Git.
-
-### 4. Chạy backend
-
-Trong PowerShell:
+Ví dụ tạo database `medibook_test`:
 
 ```powershell
-Set-Location .\backend
+mysql -u <GIA_TRI_CUA_BAN> -p -e "CREATE DATABASE IF NOT EXISTS medibook_test CHARACTER SET utf8mb4;"
+```
+
+```bash
+mysql -u "<GIA_TRI_CUA_BAN>" -p -e "CREATE DATABASE IF NOT EXISTS medibook_test CHARACTER SET utf8mb4;"
+```
+
+Backend cấu hình `spring.jpa.hibernate.ddl-auto=update`. Khi chạy backend, Hibernate tạo hoặc cập nhật schema.
+
+### Database dữ liệu mẫu
+
+`database/data.sql` được ghi chú dùng thủ công cho database `medibook_demo`, không phải cơ chế nạp tự động của Spring.
+
+```powershell
+mysql --default-character-set=utf8mb4 -u <GIA_TRI_CUA_BAN> -p medibook_demo < database\data.sql
+```
+
+```bash
+mysql --default-character-set=utf8mb4 -u "<GIA_TRI_CUA_BAN>" -p medibook_demo < database/data.sql
+```
+
+Chỉ nạp vào database `medibook_demo` còn trống. Không nạp vào database có dữ liệu thật.
+
+## Cách chạy thường dùng
+
+Thực hiện từ thư mục gốc repo.
+
+### Terminal 1 - Backend
+
+Sao chép hoặc cấu hình `backend/src/main/resources/application.properties` từ `application-example.properties`. Sau đó đặt biến môi trường trong terminal backend.
+
+```powershell
+cd backend
+$env:SPRING_DATASOURCE_URL = "jdbc:mysql://localhost:3306/medibook_test"
+$env:MEDIBOOK_DB_USERNAME = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_DB_PASSWORD = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_JWT_SECRET = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_AI_ENABLED = "true"
+$env:MEDIBOOK_MAIL_ENABLED = "true"
+$env:MEDIBOOK_MAIL_USERNAME = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_MAIL_APP_PASSWORD = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_VNPAY_TMN_CODE = "<GIA_TRI_CUA_BAN>"
+$env:MEDIBOOK_VNPAY_HASH_SECRET = "<GIA_TRI_CUA_BAN>"
 .\mvnw.cmd spring-boot:run
 ```
 
-Backend mặc định chạy tại `http://localhost:8080`.
+Các biến mail và VNPay chỉ cần đặt khi muốn dùng tính năng tương ứng.
 
-### 5. Chạy frontend
+Tương đương Linux/macOS:
 
-Mở cửa sổ terminal riêng:
+```bash
+cd backend
+export SPRING_DATASOURCE_URL="jdbc:mysql://localhost:3306/medibook_test"
+export MEDIBOOK_DB_USERNAME="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_DB_PASSWORD="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_JWT_SECRET="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_AI_ENABLED="true"
+export MEDIBOOK_MAIL_ENABLED="true"
+export MEDIBOOK_MAIL_USERNAME="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_MAIL_APP_PASSWORD="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_VNPAY_TMN_CODE="<GIA_TRI_CUA_BAN>"
+export MEDIBOOK_VNPAY_HASH_SECRET="<GIA_TRI_CUA_BAN>"
+./mvnw spring-boot:run
+```
+
+Backend mặc định chạy tại `http://localhost:8080`. Xác nhận khởi động thành công khi log Spring Boot không còn báo lỗi và ghi `Started BackendApplication`.
+
+### Terminal 2 - Frontend
 
 ```powershell
-Set-Location .\frontend
-npm ci
+cd frontend
+Copy-Item .\.env.example .\.env
+npm install
 npm run dev
 ```
 
-Vite mặc định phục vụ ứng dụng tại `http://localhost:5173`. Backend hiện cấu hình CORS cho origin này.
+Tương đương Linux/macOS:
 
-### 6. Chạy trợ lý AI hoặc tích hợp ngoài
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
 
-Các tính năng Google login, email, Ollama, VNPay và SePay cần cấu hình dịch vụ tương ứng. Chúng không được xác nhận hoạt động chỉ bằng việc khởi chạy frontend và backend.
+Mở `http://localhost:5173`. Nếu đăng nhập Google được dùng, thay placeholder trong `frontend/.env` bằng Google Web Client ID.
 
-## Cấu hình
+### Terminal 3 - Ollama
 
-Tên dưới đây là các property hoặc biến môi trường mà source tham chiếu. Giá trị mẫu có chủ ý để trống hoặc dùng placeholder; hãy điền theo môi trường của bạn.
+```powershell
+ollama serve
+```
 
-| Cấu hình | Mục đích |
-|---|---|
-| `spring.datasource.url` | Địa chỉ MySQL; giá trị URL trong cấu hình hiện tại trỏ tới `localhost:3306/medibook_demo`. |
-| `spring.datasource.username`, `spring.datasource.password` | Tài khoản kết nối MySQL; điền theo môi trường của bạn. |
-| `app.jwt.secret`, `app.jwt.expiration-ms` | Ký và thời hạn JWT; cần cấu hình phù hợp, không dùng secret trong tài liệu. |
-| `MEDIBOOK_ADMIN_EMAIL`, `MEDIBOOK_ADMIN_PASSWORD` | Tùy chọn khởi tạo tài khoản admin khi email chưa tồn tại. Mật khẩu do bạn tự đặt; code yêu cầu tối thiểu 12 ký tự. |
-| `MEDIBOOK_SEED_ENABLED`, `MEDIBOOK_SEED_PASSWORD` | Bật/tắt dữ liệu demo và đặt mật khẩu seed. Mặc định seed tắt; seeder chỉ cho phép database `medibook_demo`. |
+Terminal kiểm tra cục bộ:
 
-## Lấy cấu hình và key riêng
+```powershell
+curl http://localhost:11434/api/version
+```
 
-Mỗi người chạy dự án cần tự đăng ký và lấy key/config riêng cho các dịch vụ ngoài. KHÔNG dùng chung key, KHÔNG commit key vào Git.
+Lệnh tương đương Linux/macOS:
 
-### VNPay (sandbox)
-- Đăng ký tài khoản merchant sandbox tại https://sandbox.vnpayment.vn/devreg/
-- Lấy `TmnCode` và `HashSecret` từ trang merchant.
-- Điền vào `app.vnpay.tmn-code` và `app.vnpay.hash-secret` trong `application.properties`.
-- `app.vnpay.pay-url` dùng URL sandbox VNPay cung cấp.
-- `app.vnpay.return-url` trỏ về `http://localhost:5173/payment/vnpay-return`.
+```bash
+curl http://localhost:11434/api/version
+```
 
-### SePay (sandbox)
-- Đăng ký tài khoản SePay và tạo ứng dụng/webhook.
-- Lấy `receiver-account` (số tài khoản nhận), `receiver-gateway` (tên ngân hàng), và `webhook-api-key`.
-- Điền vào các biến `app.sepay.*` trong `application.properties`.
-- Bật `app.sepay.webhook-enabled=true` và cấu hình webhook URL trỏ về backend (ví dụ qua ngrok nếu chạy local).
+Ứng dụng dùng model `qwen2.5:3b`. Cấu hình hiện tại đặt `pull-model-strategy=never`, nên model phải được tải sẵn.
 
-### Google login
-- Tạo OAuth 2.0 Client ID tại Google Cloud Console.
-- Lấy `Client ID` và điền vào `app.google.client-id` (backend) và `VITE_GOOGLE_CLIENT_ID` (frontend `.env`).
-- Cấu hình Authorized JavaScript origins và redirect URIs theo hướng dẫn Google.
-- Nếu dùng Google login, tạo file `frontend/.env` từ `frontend/.env.example` và điền `VITE_GOOGLE_CLIENT_ID`.
+### Terminal 4 - SePay webhook
 
-### Email (SMTP)
-- Dùng Gmail App Password hoặc SMTP provider khác.
-- Điền `spring.mail.username`, `spring.mail.password`, `spring.mail.host`, `spring.mail.port`.
-- Bật `app.mail.enabled=true`.
+Mở trang mô phỏng giao dịch SePay:
 
-### Ollama (AI)
-- Cài Ollama cục bộ, chạy model mong muốn.
-- Điền `spring.ai.ollama.*` theo hướng dẫn Ollama.
-- Bật `app.ai.enabled=true`.
+```text
+https://my.sepay.vn/testmode/transaction/simulate
+```
 
-Lưu ý chung: tất cả key/secret chỉ đặt trong file `.env` hoặc biến môi trường, không commit lên Git. File `.env.example` (nếu có) liệt kê tên biến cần điền.
+Mở tunnel tới backend:
 
-## Tài khoản demo
-(1, 'Quản trị viên Demo', 'quantri@example.com', '0900000001', '1985-01-10', 'OTHER', 'Hà Nội', '$2a$10$6QxWqWd2uKaZEkT2V2Z8vO9gfKd/SHmXQRxaJUfZMjA56fcV9OLl2', 'LOCAL', NULL, 'ACTIVE', '2026-11-20 08:00:00'),
-(2, 'BS. Nguyễn Minh An', 'minhan.bs@example.com', '0901000001', '1978-03-12', 'MALE', 'Hà Nội', '$2a$10$6QxWqWd2uKaZEkT2V2Z8vO9gfKd/SHmXQRxaJUfZMjA56fcV9OLl2', 'LOCAL', NULL, 'ACTIVE', '2026-11-20 08:01:00'),
-(3, 'BS. Trần Thu Bình', 'thubinh.bs@example.com', '0901000002', '1982-07-24', 'FEMALE', 'Đà Nẵng', '$2a$10$6QxWqWd2uKaZEkT2V2Z8vO9gfKd/SHmXQRxaJUfZMjA56fcV9OLl2', 'LOCAL', NULL, 'ACTIVE', '2026-11-20 08:02:00'),
-(4, 'BS. Lê Quốc Cường', 'quoccuong.bs@example.com', '0901000003', '1975-11-05', 'MALE', 'TP. Hồ Chí Minh', '$2a$10$6QxWqWd2uKaZEkT2V2Z8vO9gfKd/SHmXQRxaJUfZMjA56fcV9OLl2', 'LOCAL', NULL, 'ACTIVE', '2026-11-20 08:03:00'),
-Không liệt kê email hoặc tên đăng nhập demo trong README này vì nội dung [database/data.sql](database/data.sql) chưa được kiểm tra. Source có cơ chế seed tùy chọn; khi bật, mật khẩu seed phải do người chạy tự đặt qua `MEDIBOOK_SEED_PASSWORD`.
+```powershell
+ngrok http 8080
+```
 
-**Mật khẩu do bạn tự đặt khi khởi tạo.**
-123123123123
+Sau đó cấu hình webhook SePay trỏ tới URL ngrok công khai cộng với `/api/payments/sepay/webhook`. Không commit URL tunnel hoặc API key vào repo.
+
+## Cấu hình backend
+
+Mẫu cấu hình: [backend/src/main/resources/application-example.properties](backend/src/main/resources/application-example.properties).
+
+| Nhóm | Thuộc tính/biến | Mặc định trong mẫu | Hành vi khi thiếu |
+|---|---|---|---|
+| Database | `SPRING_DATASOURCE_URL`, `MEDIBOOK_DB_USERNAME`, `MEDIBOOK_DB_PASSWORD` | URL `jdbc:mysql://localhost:3306/medibook`, username `root`, password rỗng | Backend không kết nối được database |
+| JWT | `MEDIBOOK_JWT_SECRET`, `app.jwt.expiration-ms` | Secret rỗng; thời hạn `86400000` ms | Thiếu secret có thể làm xác thực không khởi động đúng |
+| Google | `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` | Rỗng | Đăng nhập Google không dùng được |
+| Admin khởi tạo | `MEDIBOOK_ADMIN_EMAIL`, `MEDIBOOK_ADMIN_PASSWORD` | Rỗng | Không tạo tài khoản admin mới |
+| Seed | `MEDIBOOK_SEED_ENABLED=false`, `MEDIBOOK_SEED_PASSWORD` | Tắt; password rỗng | Không seed dữ liệu bằng `DataSeeder` |
+| Email | `MEDIBOOK_MAIL_ENABLED=false`, `MEDIBOOK_MAIL_USERNAME`, `MEDIBOOK_MAIL_APP_PASSWORD` | Tắt; username/password rỗng | Không gửi thông báo email |
+| VNPay | `MEDIBOOK_VNPAY_TMN_CODE`, `MEDIBOOK_VNPAY_HASH_SECRET` | Rỗng | Tạo thanh toán VNPay không khả dụng |
+| SePay | `SEPAY_PAYMENT_ENABLED=false`, `SEPAY_PAYMENT_AMOUNT=100000`, `SEPAY_PAYMENT_EXPIRE_MINUTES=15` | Tắt; số tiền cọc `100000`; hạn `15` phút | Thanh toán SePay không khả dụng |
+| SePay receiver | `SEPAY_RECEIVER_ACCOUNT`, `SEPAY_RECEIVER_GATEWAY` | Rỗng | Không tạo hướng dẫn chuyển khoản hợp lệ |
+| SePay webhook | `SEPAY_WEBHOOK_ENABLED=false`, `SEPAY_WEBHOOK_API_KEY` | Tắt; key rỗng | Webhook SePay không xử lý |
+| AI | `MEDIBOOK_AI_ENABLED=false`, Ollama `http://localhost:11434` | Tắt | Trợ lý báo chưa khả dụng |
+
+## Cấu hình frontend
+
+Tạo `frontend/.env` từ `frontend/.env.example`:
+
+```text
+VITE_GOOGLE_CLIENT_ID=<GIA_TRI_CUA_BAN>
+```
+
+Frontend không có biến backend khác trong `.env.example`. Các API hiện được khai báo trực tiếp tới `http://localhost:8080/api`.
+
+## Tài khoản dùng thử
+
+Danh sách email trong `database/data.sql` gồm:
+
+- Quản trị viên: `quantri@example.com`.
+- Bác sĩ: email `minhan.bs@example.com` đến `ducviet.bs@example.com`, ví dụ `minhan.bs@example.com`.
+- Bệnh nhân: email `hoangnam.patient@example.com` đến `dieumy.patient@example.com`, ví dụ `hoangnam.patient@example.com`.
+
+Mật khẩu tài khoản dùng thử không được ghi rõ dưới dạng văn bản thường trong `database/data.sql`; không suy ra hoặc phục hồi mật khẩu từ hash.
+
+**Mật khẩu dùng thử: [CẦN BỔ SUNG: mật khẩu tài khoản dùng thử]**
 
 ## API chính
 
-Quyền truy cập được kiểm soát ở backend bằng Spring Security và role. Các route `GET` danh sách chuyên khoa, bác sĩ và khung giờ là công khai; các thao tác quản trị cần `ROLE_ADMIN`.
+| Nhóm | Đường dẫn | Quyền |
+|---|---|---|
+| Xác thực | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google` | Công khai |
+| Tài khoản hiện tại | `GET /api/auth/me` | Đã đăng nhập |
+| Hồ sơ bệnh nhân | `GET/PUT /api/patients/me` | Bệnh nhân |
+| Chuyên khoa/bác sĩ | `GET /api/specialties`, `GET /api/doctors` | Công khai |
+| Chuyên khoa/bác sĩ | `POST/PUT/DELETE /api/specialties/**`, `/api/doctors/**` | Quản trị viên |
+| Khung giờ | `GET /api/appointment-slots` | Công khai |
+| Khung giờ | `POST/PUT/DELETE /api/appointment-slots/**` | Quản trị viên |
+| Lịch của tôi | `GET /api/appointments/me`, `POST /api/appointments` | Bệnh nhân |
+| Hủy lịch | `POST /api/appointments/{appointmentId}/cancel` | Bệnh nhân |
+| Lịch bác sĩ | `GET /api/doctor/appointments` | Bác sĩ |
+| Xác nhận/hoàn thành | `POST /api/doctor/appointments/{appointmentId}/confirm`, `/complete` | Bác sĩ |
+| Quản trị lịch | `GET /api/admin/appointments`, `POST /api/admin/appointments/{appointmentId}/confirm` | Quản trị viên |
+| Dashboard | `GET /api/admin/dashboard/summary` | Quản trị viên |
+| VNPay | `POST /api/payments/vnpay/appointments/{appointmentId}` | Bệnh nhân |
+| VNPay IPN | `GET /api/payments/vnpay/ipn`, `GET /ipn` | Callback công khai |
+| SePay | `POST /api/payments/sepay/appointments/{appointmentId}` | Bệnh nhân |
+| SePay webhook | `POST /api/payments/sepay/webhook` | Công khai, xác thực bằng API key |
+| Trợ lý AI | `POST /api/ai/chat` | Đã đăng nhập |
 
-### Xác thực và hồ sơ
+Swagger cho phép truy cập công khai các đường dẫn `/swagger-ui/**`, `/swagger-ui.html` và `/v3/api-docs/**`.
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | Công khai | Đăng ký bệnh nhân |
-| `POST` | `/api/auth/login` | Công khai | Đăng nhập bằng email và mật khẩu |
-| `POST` | `/api/auth/google` | Công khai | Đăng nhập bằng Google credential |
-| `GET` | `/api/auth/me` | Đã đăng nhập | Lấy tài khoản hiện hành |
-| `GET` | `/api/patients/me` | Bệnh nhân | Xem hồ sơ |
-| `PUT` | `/api/patients/me` | Bệnh nhân | Cập nhật hồ sơ |
-
-### Chuyên khoa, bác sĩ và khung giờ
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| `GET` | `/api/specialties` | Công khai | Danh sách chuyên khoa |
-| `POST` | `/api/specialties` | Admin | Tạo chuyên khoa |
-| `PUT` | `/api/specialties/{id}` | Admin | Cập nhật chuyên khoa |
-| `DELETE` | `/api/specialties/{id}` | Admin | Xóa chuyên khoa |
-| `GET` | `/api/doctors` | Công khai | Danh sách bác sĩ |
-| `POST` | `/api/doctors` | Admin | Tạo hồ sơ bác sĩ |
-| `PUT` | `/api/doctors/{id}` | Admin | Cập nhật hồ sơ bác sĩ |
-| `DELETE` | `/api/doctors/{id}` | Admin | Xóa bác sĩ theo điều kiện nghiệp vụ |
-| `POST` | `/api/admin/doctors/{doctorId}/account` | Admin | Liên kết tài khoản với hồ sơ bác sĩ |
-| `GET` | `/api/appointment-slots` | Công khai | Danh sách khung giờ |
-| `POST` | `/api/appointment-slots` | Admin | Tạo khung giờ |
-| `PUT` | `/api/appointment-slots/{id}` | Admin | Cập nhật khung giờ |
-| `DELETE` | `/api/appointment-slots/{id}` | Admin | Xóa khung giờ theo điều kiện nghiệp vụ |
-
-Các controller hiện có endpoint lấy danh sách nhưng không có endpoint `GET` riêng để lấy một chuyên khoa, bác sĩ hoặc khung giờ theo ID.
-
-### Lịch hẹn và quản trị
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| `GET` | `/api/appointments/me` | Bệnh nhân | Xem lịch của mình |
-| `POST` | `/api/appointments` | Bệnh nhân | Đặt lịch với `slotId` |
-| `POST` | `/api/appointments/{appointmentId}/cancel` | Bệnh nhân | Hủy lịch của mình nếu đủ điều kiện |
-| `GET` | `/api/doctor/appointments` | Bác sĩ | Xem lịch thuộc hồ sơ đã liên kết |
-| `POST` | `/api/doctor/appointments/{appointmentId}/confirm` | Bác sĩ | Xác nhận lịch |
-| `POST` | `/api/doctor/appointments/{appointmentId}/complete` | Bác sĩ | Hoàn thành lịch |
-| `GET` | `/api/admin/appointments` | Admin | Xem lịch, hỗ trợ phân trang và bộ lọc |
-| `POST` | `/api/admin/appointments/{appointmentId}/confirm` | Admin | Xác nhận lịch |
-| `GET` | `/api/admin/dashboard/summary` | Admin | Lấy thống kê; nhận `from` và `to` tùy chọn |
-
-### Thanh toán và trợ lý
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| `POST` | `/api/payments/vnpay/appointments/{appointmentId}` | Bệnh nhân sở hữu lịch | Tạo giao dịch và URL VNPay |
-| `GET` | `/api/payments/vnpay/ipn` | VNPay callback | Xác minh IPN và cập nhật giao dịch |
-| `GET` | `/ipn` | VNPay callback | Route IPN thay thế |
-| `POST` | `/api/payments/sepay/appointments/{appointmentId}` | Bệnh nhân sở hữu lịch | Tạo hoặc trả lại giao dịch SePay còn hiệu lực |
-| `GET` | `/api/payments/sepay/appointments/{appointmentId}` | Bệnh nhân sở hữu lịch | Xem giao dịch của lịch |
-| `GET` | `/api/payments/sepay/transactions/{paymentId}` | Bệnh nhân sở hữu lịch | Xem giao dịch |
-| `POST` | `/api/payments/sepay/webhook` | SePay, cần API key hợp lệ | Nhận và xử lý webhook |
-| `POST` | `/api/ai/chat` | Đã đăng nhập | Gửi câu hỏi cho trợ lý |
-
-Swagger/OpenAPI được khai báo trong backend; các đường dẫn `/swagger-ui/**` và `/v3/api-docs/**` được cho phép trong cấu hình security.
-
-## Luồng nghiệp vụ
-
-### Đặt và xử lý lịch
-
-1. Bệnh nhân chọn bác sĩ và khung giờ còn trống trong tương lai.
-2. Backend tạo lịch ở trạng thái `PENDING_PAYMENT` và chuyển khung giờ sang `BOOKED`.
-3. Bệnh nhân thanh toán cọc qua VNPay hoặc SePay.
-4. Khi nhận xác nhận thanh toán hợp lệ, giao dịch chuyển sang `SUCCESS` và lịch chuyển sang `PENDING`.
-5. Bác sĩ hoặc admin xác nhận lịch; lịch chuyển sang `CONFIRMED`.
-6. Bác sĩ có thể hoàn thành lịch sau khi thời gian khám kết thúc; lịch chuyển sang `COMPLETED`.
-7. Lịch chưa thanh toán đủ điều kiện có thể tự hết hạn: tác vụ nền kiểm tra mỗi phút, hủy lịch hết hạn và mở lại khung giờ.
-
-Bệnh nhân chỉ hủy được lịch khi thỏa các điều kiện về trạng thái, thời gian và giao dịch thanh toán. Hệ thống không tự xử lý hoàn tiền.
-
-### Tạo khung giờ
-
-Admin tạo khung giờ gắn với bác sĩ. Backend kiểm tra ngày/giờ, giờ bắt đầu trong tương lai và không chồng lấn với khung giờ khác của cùng bác sĩ.
-
-## Thanh toán
+## Luồng thanh toán
 
 ### VNPay
 
-- Backend tạo URL có chữ ký cho VNPay.
-- Code giới hạn URL cổng thanh toán ở VNPay Sandbox.
-- VNPay gọi IPN; backend xác minh chữ ký, mã tham chiếu và số tiền trước khi cập nhật giao dịch.
-- Trang frontend trả về không thay thế kết quả xác minh backend.
-- Cần tự cấu hình merchant code, hash secret và return URL cho môi trường phù hợp.
+1. Bệnh nhân tạo lịch ở trạng thái `PENDING_PAYMENT`.
+2. Frontend yêu cầu backend tạo URL VNPay.
+3. Backend tạo chữ ký VNPay và trả URL Sandbox.
+4. VNPay gọi IPN; backend xác minh chữ ký và cập nhật giao dịch.
+5. Giao dịch hợp lệ chuyển sang `SUCCESS`; lịch chuyển sang `PENDING`, chờ bác sĩ/quản trị viên xác nhận.
+
+Cấu hình cần có: `MEDIBOOK_VNPAY_TMN_CODE`, `MEDIBOOK_VNPAY_HASH_SECRET`, URL Sandbox và return URL frontend.
 
 ### SePay
 
-- Frontend hiển thị hướng dẫn chuyển khoản và mã tham chiếu do backend tạo.
-- Webhook được xác thực bằng header `Authorization: Apikey ...`.
-- Backend đối chiếu thông tin người nhận, chiều tiền, số tiền, mã tham chiếu và dữ liệu giao dịch trước khi cập nhật trạng thái.
-- Cần cấu hình tài khoản nhận, ngân hàng, số tiền, thời hạn và webhook; không đưa API key vào tài liệu.
-- Chỉ trạng thái giao dịch mới được cập nhật tự động; lịch sau đó chờ bác sĩ hoặc admin xác nhận.
+1. Backend tạo giao dịch SePay và mã tham chiếu.
+2. Frontend hiển thị hướng dẫn chuyển khoản.
+3. SePay gọi webhook khi mô phỏng giao dịch thành công.
+4. Backend xác thực webhook bằng `Authorization: Apikey ...`, đối chiếu dữ liệu rồi cập nhật giao dịch.
 
-Trạng thái giao dịch được khai báo gồm `PENDING`, `SUCCESS` và `FAILED`. Không có quy trình hoàn tiền trong các controller thanh toán hiện có.
+Cấu hình cần có: `SEPAY_PAYMENT_ENABLED=true`, tài khoản ngân hàng/gateway nhận tiền, số tiền, thời hạn, webhook bật và API key webhook.
 
-## Cơ sở dữ liệu
+### Hết hạn
 
-Các entity JPA mô tả những bảng chính sau:
-
-| Bảng | Mục đích |
-|---|---|
-| `users` | Tài khoản bệnh nhân, bác sĩ hoặc admin |
-| `roles` | Các vai trò |
-| `user_roles` | Liên kết tài khoản và vai trò |
-| `specialties` | Chuyên khoa |
-| `doctors` | Hồ sơ bác sĩ, có liên kết tùy chọn tới tài khoản |
-| `appointment_slots` | Khung giờ của bác sĩ |
-| `appointments` | Lịch hẹn, bệnh nhân, bác sĩ, khung giờ và trạng thái |
-| `payment_transactions` | Giao dịch thanh toán và trạng thái |
-| `sepay_webhook_events` | Dấu vết xử lý webhook SePay |
-
-Bệnh nhân là tài khoản `User` có role phù hợp; không có entity `Patient` riêng. `payment_transactions.appointment_id` liên kết với lịch hẹn. `sepay_webhook_events` lưu `payment_id` dưới dạng trường dữ liệu, không khai báo quan hệ JPA tới giao dịch thanh toán.
-
-Schema được Hibernate cập nhật theo cấu hình `ddl-auto=update`. Phiên bản MySQL server không được chỉ định trong manifest.
+Giao dịch/lịch chưa thanh toán có thể hết hạn sau 15 phút. Tác vụ nền kiểm tra mỗi phút, hủy lịch hết hạn và mở lại khung giờ.
 
 ## Kiểm thử
 
-Backend có test cho lịch hẹn, khung giờ, bác sĩ, chuyên khoa, dashboard, SePay, VNPay, hồ sơ bệnh nhân và controller quản trị. Chạy test backend từ thư mục `backend`:
+Backend:
 
 ```powershell
+cd backend
 .\mvnw.cmd test
 ```
 
-Frontend hiện khai báo các script `dev`, `build`, `lint` và `preview` trong [frontend/package.json](frontend/package.json); không có script test frontend.
+Linux/macOS:
+
+```bash
+cd backend
+./mvnw test
+```
+
+Frontend không khai báo script test tự động trong `frontend/package.json`. Có thể kiểm tra cú pháp/đóng gói bằng:
 
 ```powershell
+cd frontend
 npm run lint
 npm run build
 ```
 
-Các lệnh trên là hướng dẫn; test, build và tích hợp dịch vụ ngoài chưa được chạy trong quá trình soạn bản xem trước này.
+## Lỗi thường gặp
 
-## Triển khai
+| Dấu hiệu | Cách xử lý |
+|---|---|
+| Cổng `8080` hoặc `5173` bị chiếm | Dừng tiến trình đang dùng cổng; frontend phải ở `5173` vì CORS chỉ cho origin này |
+| Backend không kết nối MySQL | Kiểm tra MySQL đang chạy, database đã tạo, username/password và `SPRING_DATASOURCE_URL` |
+| Trình duyệt báo CORS | Giữ frontend tại `http://localhost:5173` và backend tại `http://localhost:8080` |
+| Thiếu biến môi trường | Kiểm tra JWT, database, mail/VNPay/SePay/Ollama theo tính năng đang thử |
+| Trợ lý báo chưa khả dụng | Bật `MEDIBOOK_AI_ENABLED=true`; kiểm tra Ollama tại `11434`; tải model `qwen2.5:3b` |
+| `curl http://localhost:11434/api/version` không phản hồi | Chạy `ollama serve` trong terminal riêng |
+| Email không gửi | Kiểm tra SMTP, username, App Password và `MEDIBOOK_MAIL_ENABLED=true` |
+| VNPay không tạo URL | Kiểm tra TMN code, hash secret và URL Sandbox |
+| SePay webhook không nhận | Kiểm tra ngrok đang chạy, webhook URL, `SEPAY_WEBHOOK_ENABLED=true` và API key |
 
-Repository chưa có Dockerfile hoặc Docker Compose được phát hiện. Chưa có cấu hình triển khai production được xác nhận. VNPay Sandbox, webhook SePay, SMTP, Google login và Ollama cần được cấu hình riêng trước khi demo hoặc triển khai.
+## Bảo mật
 
-## Hạn chế và hướng phát triển
-
-- Chưa thấy API hoặc luồng khôi phục/đặt lại mật khẩu.
-- Chưa thấy API hoàn tiền.
-- Các API chuyên khoa, bác sĩ và khung giờ chưa có endpoint lấy riêng một bản ghi theo ID.
-- Frontend chưa khai báo script test.
-- Chưa xác minh tích hợp thật với VNPay, SePay, SMTP, Google hoặc Ollama.
-- Chưa có cấu hình triển khai production được xác nhận trong repository.
-
-## License và tác giả
-
-Repository chưa có file license được tìm thấy. **License: chưa cấu hình.** Tác giả chưa được khai báo trong metadata manifest đã kiểm tra.
-
-
-### Cài đặt môi trường lần đầu
-Chạy các lệnh sau một lần để cài dependencies và import dữ liệu:
-```powershell
-cd frontend; npm ci; cd ..
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS medibook_demo CHARACTER SET utf8mb4;"
-mysql -u root -p medibook_demo < database/data.sql
-cd backend; .\mvnw.cmd -q -DskipTests package; cd ..
-cd frontend; npm run build; cd ..
-```
-
-### Chạy hằng ngày
-Sau khi môi trường sẵn sàng, chỉ cần:
-```powershell
-.\start-demo.bat
-```
-
-
-Giai đoạn 1: cài môi trường (làm 1 lần)
-Mở PowerShell trong thư mục gốc dự án, chạy lần lượt:
-
-powershell
-# 1. Kiểm tra công cụ đã cài
-java -version
-mvn -v
-node -v
-npm -v
-mysql --version
-
-# 2. Cài dependencies frontend
-cd frontend
-npm ci
-cd ..
-
-# 3. Tạo database (nếu chưa có)
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS medibook_demo CHARACTER SET utf8mb4;"
-
-# 4. Import dữ liệu mẫu
-mysql -u root -p medibook_demo < database/data.sql
-
-# 5. Kiểm tra backend build được
-cd backend
-.\mvnw.cmd -q -DskipTests package
-cd ..
-
-# 6. Kiểm tra frontend build được
-cd frontend
-npm run build
-cd ..
-Nếu tất cả các lệnh trên chạy không lỗi, môi trường đã sẵn sàng.
-
-Giai đoạn 2: chạy hằng ngày
-Sau khi giai đoạn 1 xong, mỗi lần mở máy chỉ cần:
-
-powershell
-.\start-demo.bat
-Script sẽ tự khởi động backend và frontend. Không cần chạy lại npm ci hay import SQL trừ khi bạn đổi code frontend hoặc muốn reset dữ liệu.
-
-
-
-Cách dùng 
-Mở PowerShell ở thư mục gốc dự án.
-Chạy:
-
-powershell
-.\setup.ps1
-Nếu PowerShell chặn script (lỗi "execution policy"), chạy lệnh này một lần trước:
-
-powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
-Rồi chạy lại .\setup.ps1.
-
-
-
-
-
-
-
-
-
-
-
-
+- Không commit JWT secret, mật khẩu MySQL, Gmail App Password, Google Client secret, VNPay credentials hoặc SePay API key.
+- Chỉ dùng placeholder `<GIA_TRI_CUA_BAN>` trong tài liệu và gửi khóa thật qua kênh riêng cho người được phép.
+- Không nạp dữ liệu mẫu hoặc chạy seed trên database có dữ liệu thật.
+- Không đưa hash mật khẩu, SQL seed hoặc khóa thật vào tài liệu.
